@@ -14,6 +14,7 @@ import Register from './pages/Auth/Register';
 import ForgotPassword from './pages/Auth/ForgotPassword';
 import ClientProfile from './pages/Client/Profile';
 import VNPayReturn from './pages/Client/VNPayReturn';
+import SeatMap3DPreview from './pages/Client/SeatMap3DPreview';
 import SystemErrorPage from './pages/SystemErrorPage';
 
 // Admin Pages
@@ -69,6 +70,7 @@ function App() {
           <Route path="/" element={<Home />} />
           <Route path="/movie/:id" element={<MovieDetails />} />
           <Route path="/booking/:showtimeId" element={<BookingEntry />} />
+          <Route path="/seat-map-3d" element={<SeatMap3DPreview />} />
           <Route path="/movies/now-showing" element={<MoviesPage key="now" initialType="now" />} />
           <Route path="/movies/coming-soon" element={<MoviesPage key="soon" initialType="soon" />} />
 

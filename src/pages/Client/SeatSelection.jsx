@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Clock, MonitorPlay } from 'lucide-react';
+import { Box, ChevronLeft, ChevronRight, Clock, Grid2x2, MonitorPlay, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSeatMap, holdSeats } from '../../api/bookingApi';
 import { CinemaSeat, SeatLegend } from '../../components/Seats/SeatVisuals';
+import SeatMap3D from '../../components/Seats/SeatMap3D';
 import { formatVND } from '../../utils/formatHelper';
 
 const parseStructure = (value) => {
@@ -83,6 +84,8 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
   const [loadError, setLoadError] = useState('');
   const [reloadRequest, setReloadRequest] = useState(0);
   const [isHolding, setIsHolding] = useState(false);
+  const [viewMode, setViewMode] = useState('3d');
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const lastShowtimeId = useRef('');
   const currentSlot = availableSlots[selectedSlotIndex];
   const showtimeId = currentSlot?.MaSuatChieu || currentSlot?.showId || '';
@@ -121,12 +124,26 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
     return () => abortController.abort();
   }, [reloadRequest, shouldReloadSeatMap, showtimeId]);
 
-  const handleSeatClick = (seat) => {
+  const handleSeatClick = useCallback((seat) => {
     if (seat.TrangThai !== 'TRONG') return;
     setSelectedSeats((current) => current.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu)
       ? current.filter((item) => item.MaGheSuatChieu !== seat.MaGheSuatChieu)
       : [...current, seat]);
-  };
+  }, []);
+
+  const handleRemoveSeat = useCallback((seatId) => {
+    setSelectedSeats((current) => current.filter((item) => item.MaGheSuatChieu !== seatId));
+  }, []);
+
+  const handleClearSeats = useCallback(() => {
+    setSelectedSeats([]);
+  }, []);
+
+  const handleWebGLUnavailable = useCallback(() => {
+    setWebglUnavailable(true);
+    setViewMode('2d');
+    toast.error('Trình duyệt không hỗ trợ WebGL, đã chuyển sang sơ đồ 2D.');
+  }, []);
 
   const handleConfirm = async () => {
     if (!selectedSeats.length) return;
@@ -169,12 +186,33 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
       </aside>
 
       <section className="grid min-h-[600px] grid-rows-[auto_auto_minmax(300px,1fr)_auto] overflow-hidden rounded-[28px] bg-white p-4 shadow-[0_18px_55px_rgba(23,23,23,.08)] ring-1 ring-black/5 lg:min-h-0 lg:p-5">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div><span className="text-[9px] font-bold uppercase tracking-[.2em] text-(--client-primary)">Bước 02</span><h1 className="text-xl font-extrabold tracking-tight text-neutral-950">Chọn ghế ngồi</h1></div>
-          <div className="text-right text-xs text-neutral-500"><strong className="block text-sm text-neutral-950">{formatTime(currentSlot?.GioChieu || currentSlot?.time)}</strong>{seatMapData?.SoDoGhe && <span>{seatMapData.SoDoGhe.TongHang} hàng · {seatMapData.SoDoGhe.TongCot} cột</span>}</div>
+          <div className="flex items-center gap-3">
+            <div className="inline-flex items-center rounded-full border border-neutral-200 bg-neutral-50 p-0.5" role="group" aria-label="Chế độ xem sơ đồ ghế">
+              <button
+                type="button"
+                disabled={webglUnavailable}
+                onClick={() => setViewMode('3d')}
+                aria-pressed={viewMode === '3d' && !webglUnavailable}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition ${viewMode === '3d' && !webglUnavailable ? 'bg-(--client-primary) text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-950 disabled:cursor-not-allowed disabled:opacity-40'}`}
+              >
+                <Box size={13} /> 3D
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('2d')}
+                aria-pressed={viewMode === '2d' || webglUnavailable}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition ${viewMode === '2d' || webglUnavailable ? 'bg-(--client-primary) text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-950'}`}
+              >
+                <Grid2x2 size={13} /> 2D
+              </button>
+            </div>
+            <div className="text-right text-xs text-neutral-500"><strong className="block text-sm text-neutral-950">{formatTime(currentSlot?.GioChieu || currentSlot?.time)}</strong>{seatMapData?.SoDoGhe && <span>{seatMapData.SoDoGhe.TongHang} hàng · {seatMapData.SoDoGhe.TongCot} cột</span>}</div>
+          </div>
         </div>
         <SeatLegend className="border-b border-neutral-100 py-3" />
-        <div className="min-h-0 overflow-auto py-3 custom-scrollbar">
+        <div className={`min-h-0 py-3 ${viewMode === '3d' && !webglUnavailable ? 'overflow-hidden' : 'overflow-auto custom-scrollbar'}`}>
           {showLoading ? (
             <div className="grid h-full min-h-48 place-items-center text-center"><div><span className="mx-auto block size-8 animate-spin rounded-full border-2 border-red-100 border-t-(--client-primary)" /><p className="mt-3 text-xs font-semibold text-neutral-500">Đang tải sơ đồ ghế…</p></div></div>
           ) : effectiveLoadError ? (
@@ -185,6 +223,13 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
                 {showtimeId && <button type="button" onClick={() => setReloadRequest((value) => value + 1)} className="mt-4 rounded-full border border-red-200 px-4 py-2 text-xs font-bold text-(--client-primary) transition-colors hover:bg-red-50">Thử lại</button>}
               </div>
             </div>
+          ) : viewMode === '3d' && !webglUnavailable ? (
+            <SeatMap3D
+              data={seatMapData}
+              selectedSeats={selectedSeats}
+              onSeatClick={handleSeatClick}
+              onWebGLUnavailable={handleWebGLUnavailable}
+            />
           ) : (
             <div className="mx-auto flex min-h-full w-fit min-w-full items-center justify-center">
               <div className="relative overflow-hidden rounded-[26px] bg-[linear-gradient(180deg,#fff_0%,#f8fafc_100%)] px-3 pb-5 pt-14 ring-1 ring-slate-200/80 shadow-[inset_0_1px_0_white,0_18px_45px_rgba(15,23,42,.08)] sm:px-8">
@@ -199,9 +244,35 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
           )}
         </div>
         <div className="grid items-center gap-3 border-t border-neutral-100 pt-3 sm:grid-cols-[1fr_auto]">
-          <div className="grid min-w-0 grid-cols-3 gap-3 text-xs">
+          <div className="grid min-w-0 grid-cols-1 gap-3 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto]">
             <div><span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Suất chiếu</span><strong className="text-neutral-950">{formatTime(currentSlot?.GioChieu || currentSlot?.time)}</strong></div>
-            <div className="min-w-0"><span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Ghế đã chọn</span><strong className="block truncate text-neutral-950">{selectedSeats.length ? `${selectedSeats.map((seat) => seat.TenGhe).join(', ')} · ${selectedCapacity} người` : 'Chưa chọn'}</strong></div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Ghế đã chọn ({selectedCapacity} người)</span>
+                {selectedSeats.length > 1 && (
+                  <button type="button" onClick={handleClearSeats} className="text-[10px] font-semibold text-neutral-500 underline-offset-2 hover:text-(--client-primary) hover:underline">Bỏ chọn tất cả</button>
+                )}
+              </div>
+              {selectedSeats.length ? (
+                <div className="mt-1 flex max-h-14 flex-wrap items-center gap-1.5 overflow-y-auto pr-1">
+                  {selectedSeats.map((seat) => (
+                    <button
+                      key={seat.MaGheSuatChieu}
+                      type="button"
+                      onClick={() => handleRemoveSeat(seat.MaGheSuatChieu)}
+                      title={`Hủy chọn ghế ${seat.TenGhe}`}
+                      aria-label={`Hủy chọn ghế ${seat.TenGhe}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-(--client-primary) transition hover:bg-(--client-primary) hover:text-white"
+                    >
+                      <span>{seat.TenGhe}</span>
+                      <X size={11} />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <strong className="block text-neutral-950">Chưa chọn</strong>
+              )}
+            </div>
             <div><span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Tổng tiền</span><strong className="text-(--client-primary)">{formatVND(totalAmount)}</strong></div>
           </div>
           <button disabled={!selectedSeats.length || isHolding} onClick={handleConfirm} className="group flex h-11 items-center justify-center gap-3 rounded-full bg-(--client-primary) pl-5 pr-2 text-xs font-bold text-white transition-all duration-500 ease-[cubic-bezier(.32,.72,0,1)] enabled:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40">
