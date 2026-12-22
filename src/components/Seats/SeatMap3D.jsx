@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ChevronLeft, ChevronRight, Compass, Moon, Move3d, RotateCcw, Sun } from 'lucide-react';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { ChevronLeft, ChevronRight, Compass, Eye, Maximize2, Minimize2, Moon, RotateCcw, Sun, X } from 'lucide-react';
 import {
   buildSeatMap3DLayout,
   CAMERA_CONSTRAINTS,
   getCameraPresetPosition,
   getSeat3DVisualState,
+  getSeatPovCamera,
 } from '../../utils/seatMap3DHelper';
 import { formatVND } from '../../utils/formatHelper';
 
@@ -109,36 +111,185 @@ const applySeatGlow = (group, visual, isSelected, isHovered) => {
 
 const LIGHTING_THEMES = {
   light: {
-    background: 0xf8fafc,
-    floor: 0xf1f5f9,
-    riser: 0xe2e8f0,
-    riserEdge: 0xcbd5e1,
-    riserEdgeEmissive: 0.16,
-    hemiSky: 0xffffff,
-    hemiGround: 0xe2e8f0,
-    hemiIntensity: 1.05,
-    dirIntensity: 0.95,
+    background: 0x161114,
+    floor: 0x191215,
+    wall: 0x1d1316,
+    wallPanel: 0x3b1118,
+    ceiling: 0x151013,
+    stage: 0x261015,
+    sconceEmissive: 0xffd1d1,
+    sconceIntensity: 1.25,
+    sconceGlowOpacity: 0.48,
+    wallLightIntensity: 1.15,
+    riser: 0x241a1e,
+    riserEdge: 0x5c1922,
+    riserEdgeEmissive: 0.32,
+    hemiSky: 0xfff5f5,
+    hemiGround: 0x2b1217,
+    hemiIntensity: 1.12,
+    dirIntensity: 0.96,
     rimIntensity: 0.45,
-    screenEmissive: 0.24,
-    screenLightIntensity: 1.35,
-    floorGlowOpacity: 0.32,
+    screenEmissive: 0.48,
+    screenLightIntensity: 2.3,
+    screenBackGlowOpacity: 0.52,
+    floorGlowOpacity: 0.42,
   },
   cinema: {
-    background: 0x0b1120,
-    floor: 0x0f172a,
-    riser: 0x1e293b,
-    riserEdge: 0x334155,
-    riserEdgeEmissive: 0.72,
-    hemiSky: 0x94a3b8,
-    hemiGround: 0x0f172a,
-    hemiIntensity: 0.52,
-    dirIntensity: 0.58,
-    rimIntensity: 0.32,
-    screenEmissive: 0.56,
-    screenLightIntensity: 2.6,
-    floorGlowOpacity: 0.58,
+    background: 0x090709,
+    floor: 0x0d090b,
+    wall: 0x120a0d,
+    wallPanel: 0x280a10,
+    ceiling: 0x090709,
+    stage: 0x1a090d,
+    sconceEmissive: 0xff9e9e,
+    sconceIntensity: 1.75,
+    sconceGlowOpacity: 0.78,
+    wallLightIntensity: 1.65,
+    riser: 0x171013,
+    riserEdge: 0x451118,
+    riserEdgeEmissive: 0.75,
+    hemiSky: 0xd6b4b8,
+    hemiGround: 0x14080b,
+    hemiIntensity: 0.56,
+    dirIntensity: 0.56,
+    rimIntensity: 0.34,
+    screenEmissive: 0.88,
+    screenLightIntensity: 3.9,
+    screenBackGlowOpacity: 0.82,
+    floorGlowOpacity: 0.66,
   },
 };
+
+const createAcousticWallTexture = (mode = 'light') => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const isCinema = mode === 'cinema';
+  // Tông nền đen than pha ánh đỏ rượu
+  ctx.fillStyle = isCinema ? '#0d080a' : '#1a1114';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Các nan tiêu âm dọc (acoustic fluted slats) tông đỏ đậm trên nền đen
+  const slatCount = 16;
+  const slatW = 256 / slatCount;
+  for (let i = 0; i < slatCount; i += 1) {
+    const x = i * slatW;
+    ctx.fillStyle = isCinema ? 'rgba(92, 18, 28, 0.52)' : 'rgba(118, 24, 36, 0.55)';
+    ctx.fillRect(x + 2, 0, slatW - 5, 256);
+    ctx.fillStyle = isCinema ? 'rgba(4, 2, 3, 0.85)' : 'rgba(10, 5, 7, 0.72)';
+    ctx.fillRect(x, 0, 2.5, 256);
+  }
+
+  // Đường chỉ ngang đỏ đậm chia mảng tường rạp
+  ctx.fillStyle = isCinema ? 'rgba(185, 28, 28, 0.45)' : 'rgba(185, 28, 28, 0.55)';
+  ctx.fillRect(0, 124, 256, 5);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(8, 2);
+  texture.needsUpdate = true;
+  return texture;
+};
+
+const createCarpetFloorTexture = (mode = 'light') => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const isCinema = mode === 'cinema';
+  ctx.fillStyle = isCinema ? '#0c080a' : '#181013';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Họa tiết dệt chìm đỏ đô trên thảm đen
+  ctx.strokeStyle = isCinema ? 'rgba(153, 27, 27, 0.24)' : 'rgba(185, 28, 28, 0.28)';
+  ctx.lineWidth = 2;
+  for (let y = 0; y < 256; y += 32) {
+    for (let x = 0; x < 256; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x + 16, y + 4);
+      ctx.lineTo(x + 28, y + 16);
+      ctx.lineTo(x + 16, y + 28);
+      ctx.lineTo(x + 4, y + 16);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(10, 10);
+  texture.needsUpdate = true;
+  return texture;
+};
+
+const SCREEN_SURFACE_VERTEX_SHADER = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SCREEN_SURFACE_FRAGMENT_SHADER = `
+  uniform float uTime;
+  uniform float uGlowIntensity;
+  uniform float uOpacity;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 centered = (vUv - 0.5) * 2.0;
+    float radial = length(centered * vec2(0.85, 1.0));
+    float centerBoost = smoothstep(1.35, 0.0, radial);
+    float pulse = 0.94 + 0.06 * sin(uTime * 1.8);
+
+    vec3 edgeColor = vec3(0.86, 0.89, 0.94);
+    vec3 coreColor = vec3(1.0, 1.0, 1.0);
+    vec3 glowTint = vec3(1.0, 0.96, 0.96);
+
+    vec3 color = mix(edgeColor, coreColor, centerBoost);
+    color += glowTint * (0.22 + 0.35 * centerBoost) * uGlowIntensity * pulse;
+
+    gl_FragColor = vec4(color, uOpacity);
+  }
+`;
+
+const SCREEN_HALO_FRAGMENT_SHADER = `
+  uniform float uTime;
+  uniform float uIntensity;
+  uniform float uOpacity;
+  uniform vec3 uInnerColor;
+  uniform vec3 uOuterColor;
+  varying vec2 vUv;
+
+  float sdBox(vec2 p, vec2 b) {
+    vec2 d = abs(p) - b;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+  }
+
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    // Khung chữ nhật khớp với màn hình nằm ở vùng trung tâm của tấm halo
+    float dist = sdBox(p, vec2(0.68, 0.62));
+    float innerGlow = exp(-max(dist, 0.0) * 6.5);
+    float outerGlow = exp(-max(dist, 0.0) * 2.8);
+    float edgeFade = smoothstep(1.0, 0.62, max(abs(p.x), abs(p.y)));
+    float pulse = 0.92 + 0.08 * sin(uTime * 1.6);
+
+    vec3 col = mix(uOuterColor, uInnerColor, innerGlow);
+    float alpha = (innerGlow * 0.65 + outerGlow * 0.45) * edgeFade * uIntensity * pulse * uOpacity;
+
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
 
 const bendGeometry = (geometry, radius) => {
   const position = geometry.attributes.position;
@@ -150,34 +301,6 @@ const bendGeometry = (geometry, radius) => {
   position.needsUpdate = true;
   geometry.computeVertexNormals();
   return geometry;
-};
-
-const createScreenTexture = () => {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(1, '#f1f5f9');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.fillStyle = '#d71920';
-  ctx.fillRect(0, 0, canvas.width, 10);
-
-  ctx.fillStyle = '#64748b';
-  ctx.font = '800 44px "Be Vietnam Pro", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('MÀN HÌNH CHIẾU', canvas.width / 2, canvas.height / 2 + 6);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
 };
 
 const buildSeatMeshGroup = (seatItem, sharedGeos, glowTexture, disposables) => {
@@ -377,14 +500,43 @@ const buildSeatMeshGroup = (seatItem, sharedGeos, glowTexture, disposables) => {
   return group;
 };
 
-const getTooltipStatusText = (seat, isSelected) => {
-  if (isSelected) return 'Đang chọn · Bấm để hủy';
-  if (seat.TrangThai === 'DA_DAT') return 'Đã đặt';
-  if (seat.TrangThai === 'DANG_GIU') return 'Đang được giữ';
-  return 'Còn trống · Bấm để chọn';
+const getTooltipStatusMeta = (seat, isSelected) => {
+  if (isSelected) {
+    return {
+      text: 'Đang chọn · Bấm để hủy',
+      badgeClass: 'bg-red-50 text-(--client-primary) border-red-200',
+      dotClass: 'bg-(--client-primary)',
+    };
+  }
+  if (seat.TrangThai === 'DA_DAT') {
+    return {
+      text: 'Đã có người đặt',
+      badgeClass: 'bg-neutral-100 text-neutral-600 border-neutral-200',
+      dotClass: 'bg-neutral-400',
+    };
+  }
+  if (seat.TrangThai === 'DANG_GIU') {
+    return {
+      text: 'Đang được giữ',
+      badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+      dotClass: 'bg-cyan-500',
+    };
+  }
+  return {
+    text: 'Còn trống · Bấm để chọn',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    dotClass: 'bg-emerald-500',
+  };
+};
+
+const getSeatKindBadgeClass = (kind) => {
+  if (kind === 'vip') return 'bg-amber-50 text-amber-800 border-amber-200';
+  if (kind === 'couple') return 'bg-violet-50 text-violet-800 border-violet-200';
+  return 'bg-slate-100 text-slate-700 border-slate-200';
 };
 
 const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => {
+  const wrapperRef = useRef(null);
   const containerRef = useRef(null);
   const sceneStateRef = useRef(null);
   const onSeatClickRef = useRef(onSeatClick);
@@ -395,8 +547,13 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
   const [hoveredInfo, setHoveredInfo] = useState(null);
   const [activePreset, setActivePreset] = useState('center');
   const [lightingMode, setLightingMode] = useState('light');
+  const [povSeat, setPovSeat] = useState(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
   const [cursorStyle, setCursorStyle] = useState('grab');
   const lightingModeRef = useRef('light');
+
+  const latestSelectedSeat = selectedSeats?.length ? selectedSeats[selectedSeats.length - 1] : null;
 
   const layout = useMemo(() => buildSeatMap3DLayout(data), [data]);
   const selectedIds = useMemo(
@@ -461,6 +618,25 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
   }, [lightingMode]);
 
   useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && isFallbackFullscreen) {
+        setIsFallbackFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFallbackFullscreen]);
+
+  const activePovSeat = povSeat && selectedIds.has(povSeat.MaGheSuatChieu) ? povSeat : null;
+
+  useEffect(() => {
     const container = containerRef.current;
     if (!container || layout.seats.length === 0) return undefined;
 
@@ -488,7 +664,7 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(initialTheme.background);
 
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 160);
+    const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 160);
     camera.position.set(layout.camera.position.x, layout.camera.position.y, layout.camera.position.z);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -524,16 +700,150 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
     rimLight.position.set(-8, 8, -10);
     scene.add(rimLight);
 
-    // Sàn nền tổng
-    const floorGeo = new THREE.PlaneGeometry(shadowBound * 3, shadowBound * 3);
-    const floorMat = new THREE.MeshStandardMaterial({ color: initialTheme.floor, roughness: 0.95 });
+    // Bối cảnh phòng chiếu rộng, trần cao có ánh sáng nhẹ (BackSide giúp tự mở góc nhìn khi xoay 360°)
+    const roomShell = layout.room || {
+      width: shadowBound * 2.2,
+      depth: shadowBound * 2.2,
+      height: 8.5,
+      frontZ: -shadowBound,
+      backZ: shadowBound,
+      centerZ: 0,
+    };
+
+    const wallTextures = {
+      light: createAcousticWallTexture('light'),
+      cinema: createAcousticWallTexture('cinema'),
+    };
+    const floorTextures = {
+      light: createCarpetFloorTexture('light'),
+      cinema: createCarpetFloorTexture('cinema'),
+    };
+    Object.values(wallTextures).forEach((tex) => { if (tex) disposables.textures.push(tex); });
+    Object.values(floorTextures).forEach((tex) => { if (tex) disposables.textures.push(tex); });
+
+    const initialMode = lightingModeRef.current === 'cinema' ? 'cinema' : 'light';
+    const floorGeo = new THREE.PlaneGeometry(roomShell.width, roomShell.depth);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: floorTextures[initialMode] || undefined,
+      roughness: 0.92,
+      metalness: 0.04,
+    });
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.y = -0.04;
-    floorMesh.receiveShadow = true;
+    floorMesh.position.set(0, -0.04, roomShell.centerZ);
     scene.add(floorMesh);
     disposables.geometries.push(floorGeo);
     disposables.materials.push(floorMat);
+
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: wallTextures[initialMode] || undefined,
+      bumpMap: wallTextures[initialMode] || undefined,
+      bumpScale: 0.06,
+      roughness: 0.88,
+      metalness: 0.05,
+      side: THREE.BackSide,
+    });
+    const ceilingMat = new THREE.MeshStandardMaterial({
+      color: initialTheme.ceiling,
+      roughness: 0.94,
+      side: THREE.BackSide,
+    });
+    const shellMaterials = [wallMat, wallMat, ceilingMat, floorMat, wallMat, wallMat];
+    const shellGeo = new THREE.BoxGeometry(roomShell.width, roomShell.height, roomShell.depth);
+    const shellMesh = new THREE.Mesh(shellGeo, shellMaterials);
+    shellMesh.position.set(0, roomShell.height / 2 - 0.04, roomShell.centerZ);
+    scene.add(shellMesh);
+    disposables.geometries.push(shellGeo);
+    disposables.materials.push(wallMat, ceilingMat);
+
+    // Texture hào quang dùng chung cho đèn tường, ghế đang chọn/hover và màn hình
+    const glowTexture = createGlowTexture();
+    if (glowTexture) disposables.textures.push(glowTexture);
+
+    // Tấm ốp tiêu âm dọc hai tường bên + đèn tường có vầng phát sáng nhẹ
+    const wallPanelMat = new THREE.MeshStandardMaterial({ color: initialTheme.wallPanel, roughness: 0.82 });
+    const sconceMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: initialTheme.sconceEmissive,
+      emissiveIntensity: initialTheme.sconceIntensity,
+      roughness: 0.25,
+    });
+    const sconceGlowMat = glowTexture
+      ? new THREE.MeshBasicMaterial({
+          map: glowTexture,
+          color: 0xf87171,
+          transparent: true,
+          opacity: initialTheme.sconceGlowOpacity,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      : null;
+    const stageMat = new THREE.MeshStandardMaterial({ color: initialTheme.stage, roughness: 0.85 });
+    disposables.materials.push(wallPanelMat, sconceMat, stageMat);
+    if (sconceGlowMat) disposables.materials.push(sconceGlowMat);
+
+    const wallLights = [];
+    const leftWallDecor = new THREE.Group();
+    const rightWallDecor = new THREE.Group();
+    const ceilingDecor = new THREE.Group();
+    scene.add(leftWallDecor, rightWallDecor, ceilingDecor);
+
+    const panelCount = Math.max(3, Math.min(6, Math.round(roomShell.depth / 4.2)));
+    const panelGeo = new THREE.BoxGeometry(0.18, roomShell.height * 0.78, 1.35);
+    const sconceGeo = new THREE.BoxGeometry(0.08, 1.15, 0.12);
+    const sconceGlowGeo = new THREE.PlaneGeometry(1.75, 2.6);
+    const ceilingStripGeo = new THREE.BoxGeometry(0.14, 0.05, roomShell.depth * 0.72);
+    disposables.geometries.push(panelGeo, sconceGeo, sconceGlowGeo, ceilingStripGeo);
+
+    for (let i = 0; i < panelCount; i += 1) {
+      const zPos = roomShell.frontZ + ((i + 0.8) / (panelCount + 0.6)) * roomShell.depth;
+      [-1, 1].forEach((side) => {
+        const wallX = side * (roomShell.width / 2 - 0.12);
+        const decorGroup = side < 0 ? leftWallDecor : rightWallDecor;
+
+        const panel = new THREE.Mesh(panelGeo, wallPanelMat);
+        panel.position.set(wallX, roomShell.height * 0.43, zPos);
+        decorGroup.add(panel);
+
+        const sconce = new THREE.Mesh(sconceGeo, sconceMat);
+        sconce.position.set(wallX - side * 0.12, roomShell.height * 0.56, zPos);
+        decorGroup.add(sconce);
+
+        if (sconceGlowMat) {
+          const glowHalo = new THREE.Mesh(sconceGlowGeo, sconceGlowMat);
+          glowHalo.position.set(wallX - side * 0.18, roomShell.height * 0.56, zPos);
+          glowHalo.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+          decorGroup.add(glowHalo);
+        }
+      });
+    }
+
+    // 2 nguồn đèn tường ấm dịu ở giữa chiều dài phòng chiếu
+    [-1, 1].forEach((side) => {
+      const wallLight = new THREE.PointLight(0xffd6d6, initialTheme.wallLightIntensity, roomShell.width * 1.45, 1.6);
+      wallLight.position.set(side * (roomShell.width / 2 - 1.0), roomShell.height * 0.58, roomShell.centerZ);
+      scene.add(wallLight);
+      wallLights.push(wallLight);
+    });
+
+    // Dải đèn trần hắt sáng nhẹ chạy dọc trần cao
+    [-1, 1].forEach((side) => {
+      const strip = new THREE.Mesh(ceilingStripGeo, sconceMat);
+      strip.position.set(side * (roomShell.width * 0.28), roomShell.height - 0.12, roomShell.centerZ);
+      ceilingDecor.add(strip);
+    });
+
+    // Bục sân khấu thấp phía dưới màn hình chiếu
+    if (layout.screen) {
+      const stageGeo = new THREE.BoxGeometry(layout.screen.width + 1.4, 0.36, 1.8);
+      const stageMesh = new THREE.Mesh(stageGeo, stageMat);
+      stageMesh.position.set(0, 0.14, layout.screen.position.z + 0.35);
+      scene.add(stageMesh);
+      disposables.geometries.push(stageGeo);
+    }
 
     // Các bậc thang theo từng hàng + đèn LED mép bậc + nhãn hàng A, B, C... (billboard luôn hướng vào camera)
     const riserMat = new THREE.MeshStandardMaterial({ color: initialTheme.riser, roughness: 0.88 });
@@ -573,15 +883,11 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
       }
     });
 
-    // Texture hào quang dùng chung cho ghế đang chọn/hover và chân màn hình
-    const glowTexture = createGlowTexture();
-    if (glowTexture) disposables.textures.push(glowTexture);
-
-    // Màn hình chiếu cong nhẹ 3D phía trước hàng A (tự làm mờ khi nằm giữa camera và sơ đồ ghế)
+    // Màn hình chiếu cong nhẹ 3D nền trắng phát sáng bằng GLSL Shader (tự làm mờ khi xoay ra sau màn hình)
     const screenMaterials = [];
     let screenFrameMesh = null;
-    let screenSurfaceMat = null;
-    let screenFloorGlowMat = null;
+    let screenShaderMat = null;
+    let screenHaloShaderMat = null;
     let screenGlowLight = null;
     let screenPlaneZ = null;
     let currentScreenOpacity = 1;
@@ -598,43 +904,67 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
       );
       const frameMat = new THREE.MeshStandardMaterial({
         color: 0x1e293b,
-        roughness: 0.4,
-        metalness: 0.35,
+        roughness: 0.45,
+        metalness: 0.3,
         transparent: true,
         opacity: 1,
       });
       const frameMesh = new THREE.Mesh(frameGeo, frameMat);
       frameMesh.position.set(sPos.x, sPos.y, sPos.z - 0.1);
-      frameMesh.castShadow = true;
       scene.add(frameMesh);
       screenFrameMesh = frameMesh;
       screenMaterials.push(frameMat);
       disposables.geometries.push(frameGeo);
       disposables.materials.push(frameMat);
 
-      const screenTex = createScreenTexture();
       const screenGeo = bendGeometry(new THREE.PlaneGeometry(sWidth, sHeight, 32, 1), curveRadius);
-      const screenMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: screenTex || undefined,
-        roughness: 0.32,
-        emissive: 0xffffff,
-        emissiveIntensity: initialTheme.screenEmissive,
+      const screenMat = new THREE.ShaderMaterial({
+        vertexShader: SCREEN_SURFACE_VERTEX_SHADER,
+        fragmentShader: SCREEN_SURFACE_FRAGMENT_SHADER,
+        uniforms: {
+          uTime: { value: 0 },
+          uGlowIntensity: { value: initialTheme.screenEmissive },
+          uOpacity: { value: 1 },
+        },
         transparent: true,
-        opacity: 1,
       });
       const screenMesh = new THREE.Mesh(screenGeo, screenMat);
       screenMesh.position.set(sPos.x, sPos.y, sPos.z);
       scene.add(screenMesh);
-      screenSurfaceMat = screenMat;
-      screenMaterials.push(screenMat);
+      screenShaderMat = screenMat;
       disposables.geometries.push(screenGeo);
       disposables.materials.push(screenMat);
-      if (screenTex) disposables.textures.push(screenTex);
 
-      // Thanh nhấn đỏ NexCinema uốn cong theo chân màn hình + dải glow dịu trên sàn
+      // Quầng sáng SDF Shader ôm sát 4 cạnh màn hình chiếu cong
+      const haloGeo = bendGeometry(new THREE.PlaneGeometry(sWidth * 1.42, sHeight * 1.56, 32, 1), curveRadius);
+      const haloMat = new THREE.ShaderMaterial({
+        vertexShader: SCREEN_SURFACE_VERTEX_SHADER,
+        fragmentShader: SCREEN_HALO_FRAGMENT_SHADER,
+        uniforms: {
+          uTime: { value: 0 },
+          uIntensity: { value: initialTheme.screenBackGlowOpacity },
+          uOpacity: { value: 1 },
+          uInnerColor: { value: new THREE.Color(0xffffff) },
+          uOuterColor: { value: new THREE.Color(0xfca5a5) },
+        },
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+      haloMesh.position.set(sPos.x, sPos.y, sPos.z - 0.18);
+      scene.add(haloMesh);
+      screenHaloShaderMat = haloMat;
+      disposables.geometries.push(haloGeo);
+      disposables.materials.push(haloMat);
+
+      screenGlowLight = new THREE.PointLight(0xfff5f5, initialTheme.screenLightIntensity, sWidth * 3.0, 1.35);
+      screenGlowLight.position.set(sPos.x, sPos.y * 0.9, sPos.z + 1.8);
+      scene.add(screenGlowLight);
+
+      // Thanh nhấn đỏ NexCinema uốn cong dọc mép sân khấu dưới màn hình
       const glowBarGeo = bendGeometry(
-        new THREE.BoxGeometry(sWidth * 0.72, 0.07, 0.1, 24, 1, 1),
+        new THREE.BoxGeometry(sWidth * 0.78, 0.07, 0.1, 24, 1, 1),
         curveRadius,
       );
       const glowBarMat = new THREE.MeshBasicMaterial({
@@ -643,50 +973,27 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
         opacity: 1,
       });
       const glowBar = new THREE.Mesh(glowBarGeo, glowBarMat);
-      glowBar.position.set(sPos.x, 0.12, sPos.z + 0.16);
+      glowBar.position.set(sPos.x, 0.34, sPos.z + 0.22);
       scene.add(glowBar);
       screenMaterials.push(glowBarMat);
       disposables.geometries.push(glowBarGeo);
       disposables.materials.push(glowBarMat);
-
-      if (glowTexture) {
-        const floorGlowGeo = new THREE.PlaneGeometry(sWidth * 0.94, 2.4);
-        const floorGlowMat = new THREE.MeshBasicMaterial({
-          map: glowTexture,
-          color: 0xd71920,
-          transparent: true,
-          opacity: initialTheme.floorGlowOpacity,
-          depthWrite: false,
-        });
-        const floorGlowMesh = new THREE.Mesh(floorGlowGeo, floorGlowMat);
-        floorGlowMesh.rotation.x = -Math.PI / 2;
-        floorGlowMesh.position.set(sPos.x, 0.01, sPos.z + 0.9);
-        scene.add(floorGlowMesh);
-        screenFloorGlowMat = floorGlowMat;
-        screenMaterials.push(floorGlowMat);
-        disposables.geometries.push(floorGlowGeo);
-        disposables.materials.push(floorGlowMat);
-      }
-
-      screenGlowLight = new THREE.PointLight(0xfff1f2, initialTheme.screenLightIntensity, sWidth * 2.4, 1.5);
-      screenGlowLight.position.set(sPos.x, sPos.y * 0.85, sPos.z + 1.5);
-      scene.add(screenGlowLight);
     }
 
-    // Shared geometries cho tất cả ghế (gồm tựa đầu VIP, gối/vách Sweetbox và vòng ripple)
+    // Shared RoundedBoxGeometry cho ghế 3D bo tròn mềm mại (gồm tựa đầu VIP, gối/vách Sweetbox và vòng ripple)
     const sharedGeos = {
-      singleBase: new THREE.BoxGeometry(0.68, 0.18, 0.62),
-      singleCushion: new THREE.BoxGeometry(0.84, 0.2, 0.78),
-      singleBack: new THREE.BoxGeometry(0.84, 0.72, 0.16),
-      vipHeadrestStem: new THREE.BoxGeometry(0.32, 0.12, 0.1),
-      vipHeadrest: new THREE.BoxGeometry(0.66, 0.22, 0.18),
-      coupleBase: new THREE.BoxGeometry(1.92, 0.18, 0.62),
-      coupleHalfCushion: new THREE.BoxGeometry(0.92, 0.2, 0.78),
-      coupleBridge: new THREE.BoxGeometry(0.24, 0.14, 0.66),
-      coupleHalfBack: new THREE.BoxGeometry(0.92, 0.72, 0.16),
-      couplePillow: new THREE.BoxGeometry(0.68, 0.18, 0.16),
-      couplePrivacyWing: new THREE.BoxGeometry(0.11, 0.92, 0.78),
-      armrest: new THREE.BoxGeometry(0.11, 0.3, 0.7),
+      singleBase: new RoundedBoxGeometry(0.68, 0.18, 0.62, 3, 0.045),
+      singleCushion: new RoundedBoxGeometry(0.84, 0.22, 0.78, 3, 0.075),
+      singleBack: new RoundedBoxGeometry(0.84, 0.72, 0.18, 3, 0.065),
+      vipHeadrestStem: new RoundedBoxGeometry(0.32, 0.12, 0.1, 2, 0.03),
+      vipHeadrest: new RoundedBoxGeometry(0.68, 0.24, 0.2, 3, 0.075),
+      coupleBase: new RoundedBoxGeometry(1.92, 0.18, 0.62, 3, 0.045),
+      coupleHalfCushion: new RoundedBoxGeometry(0.92, 0.22, 0.78, 3, 0.075),
+      coupleBridge: new RoundedBoxGeometry(0.24, 0.14, 0.66, 2, 0.04),
+      coupleHalfBack: new RoundedBoxGeometry(0.92, 0.72, 0.18, 3, 0.065),
+      couplePillow: new RoundedBoxGeometry(0.68, 0.2, 0.18, 3, 0.065),
+      couplePrivacyWing: new RoundedBoxGeometry(0.12, 0.94, 0.78, 3, 0.045),
+      armrest: new RoundedBoxGeometry(0.12, 0.3, 0.7, 3, 0.045),
       singleLabelPlane: new THREE.PlaneGeometry(0.66, 0.32),
       coupleLabelPlane: new THREE.PlaneGeometry(1.32, 0.38),
       singleGlowPlane: new THREE.PlaneGeometry(1.45, 1.45),
@@ -742,10 +1049,41 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos = null;
-    let cameraTransitionTarget = null;
+    let cameraTransition = null;
+    let savedOverviewCamera = null;
+    const tempLookAt = new THREE.Vector3();
+
+    const startCameraTransition = ({
+      toPos,
+      toTarget,
+      fromLookAt,
+      toLookAt,
+      toFov = 48,
+      duration = 820,
+      arcLift = 0.65,
+      onComplete,
+    }) => {
+      cameraTransition = {
+        startTime: performance.now(),
+        duration,
+        fromPos: camera.position.clone(),
+        toPos: new THREE.Vector3(toPos.x, toPos.y, toPos.z),
+        fromLookAt: fromLookAt.clone(),
+        toLookAt: new THREE.Vector3(toLookAt.x, toLookAt.y, toLookAt.z),
+        finalTarget: new THREE.Vector3(toTarget.x, toTarget.y, toTarget.z),
+        fromFov: camera.fov,
+        toFov,
+        arcLift,
+        onComplete,
+      };
+    };
 
     const handleControlStart = () => {
-      cameraTransitionTarget = null;
+      if (cameraTransition) {
+        controls.target.copy(cameraTransition.finalTarget);
+        cameraTransition.onComplete?.();
+        cameraTransition = null;
+      }
       setCursorStyle('grabbing');
     };
     const handleControlEnd = () => {
@@ -790,21 +1128,19 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
         hoveredIdRef.current = nextHoveredId;
         if (prevHoveredId) updateSeatHoverVisual(prevHoveredId);
         if (nextHoveredId) updateSeatHoverVisual(nextHoveredId);
-      }
 
-      if (hitGroup) {
-        const seatItem = hitGroup.userData.seatItem;
-        const rect = container.getBoundingClientRect();
-        setCursorStyle(seatItem.state === 'available' ? 'pointer' : 'not-allowed');
-        setHoveredInfo({
-          seat: seatItem.seat,
-          capacity: seatItem.capacity,
-          x: Math.min(Math.max(event.clientX - rect.left, 90), rect.width - 90),
-          y: Math.max(event.clientY - rect.top - 14, 16),
-        });
-      } else {
-        setCursorStyle(pointerDownPos ? 'grabbing' : 'grab');
-        setHoveredInfo(null);
+        if (hitGroup) {
+          const seatItem = hitGroup.userData.seatItem;
+          setCursorStyle(seatItem.state === 'available' ? 'pointer' : 'not-allowed');
+          setHoveredInfo({
+            seat: seatItem.seat,
+            kind: seatItem.kind,
+            capacity: seatItem.capacity,
+          });
+        } else {
+          setCursorStyle(pointerDownPos ? 'grabbing' : 'grab');
+          setHoveredInfo(null);
+        }
       }
     };
 
@@ -850,15 +1186,41 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
     const animate = () => {
       frameId = window.requestAnimationFrame(animate);
 
-      if (cameraTransitionTarget) {
-        camera.position.lerp(cameraTransitionTarget, 0.12);
-        if (camera.position.distanceTo(cameraTransitionTarget) < 0.04) {
-          camera.position.copy(cameraTransitionTarget);
-          cameraTransitionTarget = null;
+      const nowMs = performance.now();
+      const isTransitioningCamera = Boolean(cameraTransition);
+      if (cameraTransition) {
+        const elapsed = nowMs - cameraTransition.startTime;
+        const rawT = Math.min(1, elapsed / cameraTransition.duration);
+        // Cubic ease-in-out mượt mà ở cả điểm xuất phát lẫn điểm dừng
+        const eased = rawT < 0.5
+          ? 4 * rawT * rawT * rawT
+          : 1 - (((-2 * rawT + 2) ** 3) / 2);
+
+        camera.position.lerpVectors(cameraTransition.fromPos, cameraTransition.toPos, eased);
+        camera.position.y += Math.sin(Math.PI * eased) * cameraTransition.arcLift;
+        tempLookAt.lerpVectors(cameraTransition.fromLookAt, cameraTransition.toLookAt, eased);
+
+        const nextFov = THREE.MathUtils.lerp(cameraTransition.fromFov, cameraTransition.toFov, eased);
+        if (Math.abs(camera.fov - nextFov) > 0.01) {
+          camera.fov = nextFov;
+          camera.updateProjectionMatrix();
+        }
+        camera.lookAt(tempLookAt);
+
+        if (rawT >= 1) {
+          camera.position.copy(cameraTransition.toPos);
+          controls.target.copy(cameraTransition.finalTarget);
+          camera.fov = cameraTransition.toFov;
+          camera.updateProjectionMatrix();
+          camera.lookAt(cameraTransition.toLookAt);
+          const finish = cameraTransition.onComplete;
+          cameraTransition = null;
+          finish?.();
+          controls.update();
         }
       }
 
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.004);
+      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.004);
       seatGroups.forEach((group, seatId) => {
         // Spring bounce theo trục Y + hơi ngả ghế nhẹ khi chọn
         const forceY = (group.userData.targetY - group.position.y) * 0.2;
@@ -897,19 +1259,29 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
         ripple.material.opacity = ripple.initialOpacity * (1 - ripple.progress);
       }
 
-      if (screenPlaneZ !== null && screenMaterials.length > 0) {
+      const nowSec = nowMs * 0.001;
+      if (screenShaderMat) screenShaderMat.uniforms.uTime.value = nowSec;
+      if (screenHaloShaderMat) screenHaloShaderMat.uniforms.uTime.value = nowSec;
+
+      if (screenPlaneZ !== null && (screenMaterials.length > 0 || screenShaderMat)) {
         const isScreenBlockingSeats = camera.position.z < screenPlaneZ + 1.2;
         const targetOpacity = isScreenBlockingSeats ? 0.14 : 1;
         if (Math.abs(targetOpacity - currentScreenOpacity) > 0.004) {
           currentScreenOpacity += (targetOpacity - currentScreenOpacity) * 0.16;
           const isOpaque = currentScreenOpacity > 0.92;
           screenMaterials.forEach((mat) => {
-            const baseOpacity = mat === screenFloorGlowMat ? activeTheme.floorGlowOpacity : 1;
-            mat.opacity = currentScreenOpacity * baseOpacity;
-            mat.depthWrite = isOpaque && mat !== screenFloorGlowMat;
+            mat.opacity = currentScreenOpacity;
+            mat.depthWrite = isOpaque;
           });
+          if (screenShaderMat) {
+            screenShaderMat.uniforms.uOpacity.value = currentScreenOpacity;
+            screenShaderMat.depthWrite = isOpaque;
+          }
+          if (screenHaloShaderMat) {
+            screenHaloShaderMat.uniforms.uOpacity.value = currentScreenOpacity;
+          }
           if (screenFrameMesh) {
-            screenFrameMesh.castShadow = isOpaque;
+            screenFrameMesh.castShadow = false;
           }
           if (screenGlowLight) {
             screenGlowLight.intensity = activeTheme.screenLightIntensity * currentScreenOpacity;
@@ -917,7 +1289,19 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
         }
       }
 
-      controls.update();
+      if (!isTransitioningCamera) {
+        controls.update();
+      }
+
+      // Giữ camera phía trên mặt sàn; khi lùi ra ngoài tường/trần tự ẩn chi tiết trang trí của mặt đó để nhìn xuyên vào phòng
+      if (camera.position.y < 0.65) {
+        camera.position.y = 0.65;
+      }
+      const halfRoomW = roomShell.width / 2;
+      leftWallDecor.visible = camera.position.x > -halfRoomW + 0.15;
+      rightWallDecor.visible = camera.position.x < halfRoomW - 0.15;
+      ceilingDecor.visible = camera.position.y < roomShell.height - 0.15;
+
       renderer.render(scene, camera);
     };
     animate();
@@ -927,9 +1311,23 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
       disposables,
       spawnRipple,
       applyLightingMode: (mode) => {
-        activeTheme = LIGHTING_THEMES[mode] || LIGHTING_THEMES.light;
+        const nextMode = mode === 'cinema' ? 'cinema' : 'light';
+        activeTheme = LIGHTING_THEMES[nextMode];
         scene.background.setHex(activeTheme.background);
-        floorMat.color.setHex(activeTheme.floor);
+        floorMat.map = floorTextures[nextMode] || null;
+        floorMat.needsUpdate = true;
+        wallMat.map = wallTextures[nextMode] || null;
+        wallMat.bumpMap = wallTextures[nextMode] || null;
+        wallMat.needsUpdate = true;
+        ceilingMat.color.setHex(activeTheme.ceiling);
+        wallPanelMat.color.setHex(activeTheme.wallPanel);
+        stageMat.color.setHex(activeTheme.stage);
+        sconceMat.emissive.setHex(activeTheme.sconceEmissive);
+        sconceMat.emissiveIntensity = activeTheme.sconceIntensity;
+        if (sconceGlowMat) sconceGlowMat.opacity = activeTheme.sconceGlowOpacity;
+        wallLights.forEach((light) => {
+          light.intensity = activeTheme.wallLightIntensity;
+        });
         riserMat.color.setHex(activeTheme.riser);
         riserEdgeMat.color.setHex(activeTheme.riserEdge);
         riserEdgeMat.emissiveIntensity = activeTheme.riserEdgeEmissive;
@@ -938,14 +1336,99 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
         hemiLight.intensity = activeTheme.hemiIntensity;
         dirLight.intensity = activeTheme.dirIntensity;
         rimLight.intensity = activeTheme.rimIntensity;
-        if (screenSurfaceMat) screenSurfaceMat.emissiveIntensity = activeTheme.screenEmissive;
-        if (screenFloorGlowMat) screenFloorGlowMat.opacity = activeTheme.floorGlowOpacity * currentScreenOpacity;
+        if (screenShaderMat) screenShaderMat.uniforms.uGlowIntensity.value = activeTheme.screenEmissive;
+        if (screenHaloShaderMat) screenHaloShaderMat.uniforms.uIntensity.value = activeTheme.screenBackGlowOpacity;
         if (screenGlowLight) screenGlowLight.intensity = activeTheme.screenLightIntensity * currentScreenOpacity;
       },
       moveToPreset: (preset) => {
+        savedOverviewCamera = null;
         const nextPos = getCameraPresetPosition(layout.camera, preset);
-        cameraTransitionTarget = new THREE.Vector3(nextPos.x, nextPos.y, nextPos.z);
-        controls.target.set(layout.camera.target.x, layout.camera.target.y, layout.camera.target.z);
+        const isLeavingPov = controls.minDistance < 1;
+        // Nếu đang ở góc nhìn ghế, lấy điểm nhìn thực tế phía trước camera để lia mượt về tâm phòng
+        const currentForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        const currentLookAt = isLeavingPov
+          ? camera.position.clone().addScaledVector(currentForward, 10)
+          : controls.target.clone();
+
+        startCameraTransition({
+          toPos: nextPos,
+          toTarget: layout.camera.target,
+          fromLookAt: currentLookAt,
+          toLookAt: layout.camera.target,
+          toFov: 48,
+          duration: isLeavingPov ? 900 : 620,
+          arcLift: isLeavingPov ? 0.9 : 0.25,
+          onComplete: () => {
+            controls.enableZoom = true;
+            controls.rotateSpeed = 1;
+            controls.minDistance = layout.camera.minDistance;
+            controls.maxDistance = layout.camera.maxDistance;
+            controls.minPolarAngle = CAMERA_CONSTRAINTS.minPolarAngle;
+            controls.maxPolarAngle = CAMERA_CONSTRAINTS.maxPolarAngle;
+          },
+        });
+      },
+      exitSeatPov: () => {
+        const returnPos = savedOverviewCamera?.position || getCameraPresetPosition(layout.camera, 'center');
+        const returnTarget = savedOverviewCamera?.target || layout.camera.target;
+        savedOverviewCamera = null;
+
+        const currentForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        const currentLookAt = camera.position.clone().addScaledVector(currentForward, 10);
+
+        startCameraTransition({
+          toPos: returnPos,
+          toTarget: returnTarget,
+          fromLookAt: currentLookAt,
+          toLookAt: returnTarget,
+          toFov: 48,
+          duration: 900,
+          arcLift: 0.9,
+          onComplete: () => {
+            controls.enableZoom = true;
+            controls.rotateSpeed = 1;
+            controls.minDistance = layout.camera.minDistance;
+            controls.maxDistance = layout.camera.maxDistance;
+            controls.minPolarAngle = CAMERA_CONSTRAINTS.minPolarAngle;
+            controls.maxPolarAngle = CAMERA_CONSTRAINTS.maxPolarAngle;
+          },
+        });
+      },
+      moveToSeatPov: (seatId) => {
+        const group = seatGroups.get(seatId);
+        if (!group) return false;
+        const pov = getSeatPovCamera(group.userData.seatItem, layout.screen);
+        if (!pov) return false;
+        const isAlreadyPov = controls.minDistance < 1;
+        if (!isAlreadyPov) {
+          savedOverviewCamera = {
+            position: camera.position.clone(),
+            target: controls.target.clone(),
+          };
+        }
+        const currentForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        const currentLookAt = isAlreadyPov
+          ? camera.position.clone().addScaledVector(currentForward, 10)
+          : controls.target.clone();
+
+        startCameraTransition({
+          toPos: pov.position,
+          toTarget: pov.target,
+          fromLookAt: currentLookAt,
+          toLookAt: pov.lookAt,
+          toFov: 56,
+          duration: 900,
+          arcLift: 0.75,
+          onComplete: () => {
+            controls.enableZoom = false;
+            controls.rotateSpeed = -0.55;
+            controls.minDistance = 0.01;
+            controls.maxDistance = layout.camera.maxDistance;
+            controls.minPolarAngle = 0.35;
+            controls.maxPolarAngle = Math.PI - 0.35;
+          },
+        });
+        return true;
       },
     };
 
@@ -976,14 +1459,66 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
   }, [layout]);
 
   const handlePresetClick = (preset) => {
+    setPovSeat(null);
     setActivePreset(preset);
     sceneStateRef.current?.moveToPreset(preset);
   };
 
+  const handleEnterSeatPov = () => {
+    if (!latestSelectedSeat) return;
+    if (sceneStateRef.current?.moveToSeatPov(latestSelectedSeat.MaGheSuatChieu)) {
+      setPovSeat(latestSelectedSeat);
+      setActivePreset('pov');
+    }
+  };
+
+  const handleExitSeatPov = () => {
+    setPovSeat(null);
+    setActivePreset('center');
+    sceneStateRef.current?.exitSeatPov();
+  };
+
+  const handleToggleFullscreen = async () => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+        return;
+      } catch {
+        setIsFullscreen(false);
+        return;
+      }
+    }
+
+    if (isFallbackFullscreen) {
+      setIsFallbackFullscreen(false);
+      return;
+    }
+
+    if (wrapper.requestFullscreen) {
+      try {
+        await wrapper.requestFullscreen();
+        return;
+      } catch {
+        setIsFallbackFullscreen(true);
+        return;
+      }
+    }
+    setIsFallbackFullscreen(true);
+  };
+
+  const isExpandedFullscreen = isFullscreen || isFallbackFullscreen;
   const hoveredSelected = hoveredInfo ? selectedIds.has(hoveredInfo.seat.MaGheSuatChieu) : false;
 
   return (
-    <div className="relative h-full min-h-[340px] w-full overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-50">
+    <div
+      ref={wrapperRef}
+      className={isFallbackFullscreen
+        ? 'fixed inset-0 z-50 h-dvh w-dvw overflow-hidden bg-neutral-950'
+        : 'relative h-full min-h-[420px] w-full flex-1 overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-950'}
+    >
       <div
         ref={containerRef}
         className="h-full w-full touch-none select-none"
@@ -991,31 +1526,98 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
         aria-label="Sơ đồ ghế 3D tương tác"
       />
 
-      <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-neutral-600 shadow-xs backdrop-blur-xs">
-        <Move3d size={13} className="text-(--client-primary)" />
-        <span>Kéo xoay 360° · Cuộn thu phóng · Chạm ghế để chọn/hủy</span>
+      {hoveredInfo && (() => {
+        const statusMeta = getTooltipStatusMeta(hoveredInfo.seat, hoveredSelected);
+        return (
+          <div className="pointer-events-none absolute left-3 top-3 z-20 rounded-xl border border-neutral-200 bg-white/95 px-2.5 py-2 text-left shadow-md ring-1 ring-black/5 backdrop-blur-sm">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-extrabold tracking-tight text-neutral-950">
+                  Ghế {hoveredInfo.seat.TenGhe}
+                </span>
+                <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${getSeatKindBadgeClass(hoveredInfo.kind)}`}>
+                  {hoveredInfo.seat.TenLoaiGhe}
+                </span>
+              </div>
+              <span className="text-xs font-extrabold text-(--client-primary)">
+                {formatVND(hoveredInfo.seat.GiaVeTinhToan)}
+              </span>
+            </div>
+
+            <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-neutral-100 pt-1.5">
+              <span className="text-[10px] font-medium text-neutral-500">
+                {hoveredInfo.capacity} người
+              </span>
+              <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${statusMeta.badgeClass}`}>
+                <span className={`size-1.5 rounded-full ${statusMeta.dotClass}`} />
+                {statusMeta.text}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+
+      <div className="absolute right-3 top-3 flex items-center gap-1.5">
+        <div className="inline-flex items-center rounded-full border border-neutral-200 bg-white/95 p-0.5 shadow-sm backdrop-blur-xs" role="group" aria-label="Chế độ ánh sáng phòng chiếu">
+          <button
+            type="button"
+            onClick={() => setLightingMode('light')}
+            aria-pressed={lightingMode === 'light'}
+            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${lightingMode === 'light' ? 'bg-(--client-primary) text-white' : 'text-neutral-600 hover:text-neutral-950'}`}
+            title="Nền sáng dễ nhìn tổng quan"
+          >
+            <Sun size={12} /> Sáng
+          </button>
+          <button
+            type="button"
+            onClick={() => setLightingMode('cinema')}
+            aria-pressed={lightingMode === 'cinema'}
+            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${lightingMode === 'cinema' ? 'bg-(--client-primary) text-white' : 'text-neutral-600 hover:text-neutral-950'}`}
+            title="Chế độ đèn rạp tối dịu"
+          >
+            <Moon size={12} /> Đèn rạp
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleToggleFullscreen}
+          aria-label={isExpandedFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+          title={isExpandedFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+          className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white/95 px-2.5 py-1.5 text-[11px] font-bold text-neutral-700 shadow-sm backdrop-blur-xs transition hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-950"
+        >
+          {isExpandedFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+          <span className="hidden sm:inline">{isExpandedFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</span>
+        </button>
       </div>
 
-      <div className="absolute right-3 top-3 inline-flex items-center rounded-full border border-neutral-200 bg-white/95 p-0.5 shadow-sm backdrop-blur-xs" role="group" aria-label="Chế độ ánh sáng phòng chiếu">
-        <button
-          type="button"
-          onClick={() => setLightingMode('light')}
-          aria-pressed={lightingMode === 'light'}
-          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${lightingMode === 'light' ? 'bg-(--client-primary) text-white' : 'text-neutral-600 hover:text-neutral-950'}`}
-          title="Nền sáng dễ nhìn tổng quan"
-        >
-          <Sun size={12} /> Sáng
-        </button>
-        <button
-          type="button"
-          onClick={() => setLightingMode('cinema')}
-          aria-pressed={lightingMode === 'cinema'}
-          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${lightingMode === 'cinema' ? 'bg-(--client-primary) text-white' : 'text-neutral-600 hover:text-neutral-950'}`}
-          title="Chế độ đèn rạp tối dịu"
-        >
-          <Moon size={12} /> Đèn rạp
-        </button>
-      </div>
+      {activePovSeat && (
+        <div className="absolute left-1/2 top-14 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-200 bg-white/95 px-3.5 py-1.5 text-xs font-bold text-neutral-900 shadow-md backdrop-blur-xs">
+          <Eye size={13} className="text-(--client-primary)" />
+          <span>Góc nhìn từ ghế {activePovSeat.TenGhe} · Kéo để nhìn xung quanh</span>
+          <button
+            type="button"
+            onClick={handleExitSeatPov}
+            className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-bold text-neutral-700 transition hover:bg-(--client-primary) hover:text-white"
+          >
+            <X size={11} /> Thoát
+          </button>
+        </div>
+      )}
+
+      {latestSelectedSeat && (
+        <div className="absolute bottom-3 left-3 z-20">
+          <button
+            type="button"
+            onClick={activePovSeat ? handleExitSeatPov : handleEnterSeatPov}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold shadow-sm backdrop-blur-xs transition ${activePovSeat ? 'border-neutral-300 bg-white/95 text-neutral-800 hover:bg-neutral-100' : 'border-red-200 bg-(--client-primary) text-white hover:bg-(--client-primary-hover)'}`}
+            title={`Bay camera xuống tầm mắt ghế ${latestSelectedSeat.TenGhe}`}
+          >
+            <Eye size={14} />
+            <span>{activePovSeat ? 'Về góc nhìn tổng quan' : `Xem từ ghế này (${latestSelectedSeat.TenGhe})`}</span>
+          </button>
+        </div>
+      )}
 
       <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full border border-neutral-200 bg-white/95 p-1 shadow-sm backdrop-blur-xs">
         <button
@@ -1059,25 +1661,6 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
           <RotateCcw size={12} /> Trên cao
         </button>
       </div>
-
-      {hoveredInfo && (
-        <div
-          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-xl border border-neutral-200 bg-white/95 px-3 py-2 text-xs shadow-md backdrop-blur-xs"
-          style={{ left: hoveredInfo.x, top: hoveredInfo.y }}
-        >
-          <div className="flex items-center gap-2 font-bold text-neutral-950">
-            <span>Ghế {hoveredInfo.seat.TenGhe}</span>
-            <span className="text-neutral-400">·</span>
-            <span className="text-(--client-primary)">{formatVND(hoveredInfo.seat.GiaVeTinhToan)}</span>
-          </div>
-          <p className="mt-0.5 text-[11px] text-neutral-600">
-            {hoveredInfo.seat.TenLoaiGhe} · {hoveredInfo.capacity} người
-          </p>
-          <p className={`mt-0.5 text-[10px] font-semibold ${hoveredSelected ? 'text-(--client-primary)' : 'text-neutral-500'}`}>
-            {getTooltipStatusText(hoveredInfo.seat, hoveredSelected)}
-          </p>
-        </div>
-      )}
     </div>
   );
 };

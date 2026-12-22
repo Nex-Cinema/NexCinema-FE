@@ -204,8 +204,8 @@ const SeatMap3DPreview = () => {
   }, []);
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-5rem)] max-w-[1440px] flex-col gap-4 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-neutral-200 bg-white px-5 py-4 shadow-xs">
+    <div className="mx-auto flex min-h-[calc(100dvh-4.5rem)] w-full max-w-[1180px] flex-col gap-3 px-4 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-200 bg-white px-4 py-3 shadow-xs">
         <div>
           <span className="text-[10px] font-bold uppercase tracking-[.2em] text-(--client-primary)">Màn hình kiểm thử 3D</span>
           <h1 className="text-xl font-extrabold tracking-tight text-neutral-950">Sơ đồ chọn ghế 3D</h1>
@@ -249,10 +249,10 @@ const SeatMap3DPreview = () => {
         </div>
       </div>
 
-      <section className="flex flex-1 flex-col gap-3 rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
-        <SeatLegend className="border-b border-neutral-100 pb-3" />
+      <section className="flex flex-1 flex-col gap-2.5 rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm sm:p-4">
+        <SeatLegend className="border-b border-neutral-100 pb-2.5" />
 
-        <div className={`h-[540px] w-full ${viewMode === '3d' && !webglUnavailable ? 'overflow-hidden' : 'overflow-auto custom-scrollbar'}`}>
+        <div className={`flex h-[68dvh] min-h-[560px] w-full flex-col ${viewMode === '3d' && !webglUnavailable ? 'overflow-hidden' : 'overflow-auto custom-scrollbar'}`}>
           {viewMode === '3d' && !webglUnavailable ? (
             <SeatMap3D
               data={activePreset.data}

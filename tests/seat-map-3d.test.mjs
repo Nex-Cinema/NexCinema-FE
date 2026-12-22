@@ -7,6 +7,7 @@ let buildSeatMap3DLayout;
 let CAMERA_CONSTRAINTS;
 let getCameraPresetPosition;
 let getSeat3DVisualState;
+let getSeatPovCamera;
 let SEAT_3D_PALETTE;
 
 const sampleSeatMap = {
@@ -38,6 +39,7 @@ before(async () => {
   CAMERA_CONSTRAINTS = mod.CAMERA_CONSTRAINTS;
   getCameraPresetPosition = mod.getCameraPresetPosition;
   getSeat3DVisualState = mod.getSeat3DVisualState;
+  getSeatPovCamera = mod.getSeatPovCamera;
   SEAT_3D_PALETTE = mod.SEAT_3D_PALETTE;
 });
 
@@ -62,8 +64,12 @@ test('buildSeatMap3DLayout computes tiered rows, couple seat center, aisles, and
   assert.ok(seatB1.position.y > seatA1.position.y);
   assert.ok(seatC12.position.y > seatB1.position.y);
 
-  // Màn hình nằm phía trước hàng A (z nhỏ hơn)
+  // Màn hình nằm phía trước hàng A, nâng cao bao quát và đúng tỉ lệ điện ảnh (~2:1)
   assert.ok(layout.screen.position.z < seatA1.position.z);
+  assert.ok(layout.screen.height >= 3.8);
+  assert.ok(layout.screen.position.y > 2.8);
+  assert.ok(layout.screen.aspectRatio >= 1.8 && layout.screen.aspectRatio <= 2.3);
+  assert.ok(layout.room.height > layout.screen.position.y + layout.screen.height / 2);
 
   // Ghế đôi C1-C2 có tâm nằm đúng giữa cột 1 và cột 2
   const expectedCoupleCenterX = (seatA1.position.x + seatA2.position.x) / 2;
@@ -111,4 +117,25 @@ test('getSeat3DVisualState reflects selection, deselection, and locked seat stat
   const heldState = getSeat3DVisualState(heldSeat, false, false);
   assert.equal(heldState.selectable, false);
   assert.equal(heldState.palette, SEAT_3D_PALETTE.held);
+});
+
+test('getSeatPovCamera places camera at seat eye level aimed at the screen for 360 look-around', () => {
+  const layout = buildSeatMap3DLayout(sampleSeatMap);
+  const seatB1 = layout.seats.find((item) => item.id === 's-b1');
+
+  assert.ok(layout.screen.position.z - layout.room.frontZ <= 1.0, 'screen should sit close to the front wall');
+
+  const pov = getSeatPovCamera(seatB1, layout.screen);
+  assert.equal(pov.target.x, seatB1.position.x);
+  assert.ok(pov.target.y > seatB1.position.y + 1);
+  // Camera đặt rất sát tâm mắt để kéo chuột xoay đầu nhìn xung quanh tại chỗ
+  const orbitRadius = Math.hypot(
+    pov.target.x - pov.position.x,
+    pov.target.y - pov.position.y,
+    pov.target.z - pov.position.z,
+  );
+  assert.ok(orbitRadius > 0 && orbitRadius < 0.05);
+  assert.equal(pov.lookAt.x, layout.screen.position.x);
+  assert.equal(pov.lookAt.y, layout.screen.position.y);
+  assert.equal(pov.lookAt.z, layout.screen.position.z);
 });

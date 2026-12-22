@@ -169,8 +169,8 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
   };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto lg:grid-cols-[250px_minmax(0,1fr)] lg:overflow-hidden">
-      <aside className="flex min-h-fit flex-col overflow-visible rounded-2xl bg-white p-4 text-left shadow-sm ring-1 ring-black/5 lg:min-h-0 lg:overflow-hidden">
+    <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-[210px_minmax(0,1fr)] lg:overflow-hidden">
+      <aside className="flex min-h-fit flex-col overflow-visible rounded-2xl bg-white p-3.5 text-left shadow-sm ring-1 ring-black/5 lg:min-h-0 lg:overflow-hidden">
         <button onClick={onBack} className="mb-3 flex items-center gap-1 text-xs font-semibold text-neutral-500 transition-colors hover:text-neutral-950"><ChevronLeft size={15} /> Quay lại chi tiết</button>
         <div className="mb-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-xs font-semibold text-neutral-600">
           <Clock size={15} className="text-(--client-primary)" /><span className="flex-1">Hạn thanh toán</span><strong className="rounded-full bg-white px-2 py-1 text-[10px] text-(--client-primary)">10 phút</strong>
@@ -185,7 +185,7 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
         </div>
       </aside>
 
-      <section className="grid min-h-[600px] grid-rows-[auto_auto_minmax(300px,1fr)_auto] overflow-hidden rounded-[28px] bg-white p-4 shadow-[0_18px_55px_rgba(23,23,23,.08)] ring-1 ring-black/5 lg:min-h-0 lg:p-5">
+      <section className="grid min-h-[640px] grid-rows-[auto_auto_minmax(420px,1fr)_auto] overflow-hidden rounded-[26px] bg-white p-3 shadow-[0_18px_55px_rgba(23,23,23,.08)] ring-1 ring-black/5 lg:min-h-0 lg:p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><span className="text-[9px] font-bold uppercase tracking-[.2em] text-(--client-primary)">Bước 02</span><h1 className="text-xl font-extrabold tracking-tight text-neutral-950">Chọn ghế ngồi</h1></div>
           <div className="flex items-center gap-3">
@@ -211,8 +211,8 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
             <div className="text-right text-xs text-neutral-500"><strong className="block text-sm text-neutral-950">{formatTime(currentSlot?.GioChieu || currentSlot?.time)}</strong>{seatMapData?.SoDoGhe && <span>{seatMapData.SoDoGhe.TongHang} hàng · {seatMapData.SoDoGhe.TongCot} cột</span>}</div>
           </div>
         </div>
-        <SeatLegend className="border-b border-neutral-100 py-3" />
-        <div className={`min-h-0 py-3 ${viewMode === '3d' && !webglUnavailable ? 'overflow-hidden' : 'overflow-auto custom-scrollbar'}`}>
+        <SeatLegend className="border-b border-neutral-100 py-2" />
+        <div className={`flex min-h-0 flex-col py-2 ${viewMode === '3d' && !webglUnavailable ? 'overflow-hidden' : 'overflow-auto custom-scrollbar'}`}>
           {showLoading ? (
             <div className="grid h-full min-h-48 place-items-center text-center"><div><span className="mx-auto block size-8 animate-spin rounded-full border-2 border-red-100 border-t-(--client-primary)" /><p className="mt-3 text-xs font-semibold text-neutral-500">Đang tải sơ đồ ghế…</p></div></div>
           ) : effectiveLoadError ? (

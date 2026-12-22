@@ -10,9 +10,9 @@ export const CAMERA_CONSTRAINTS = Object.freeze({
 
 export const SEAT_3D_DIMENSIONS = Object.freeze({
   colSpacing: 1.24,
-  rowSpacing: 1.48,
-  stepHeight: 0.24,
-  screenOffsetZ: 3.6,
+  rowSpacing: 1.52,
+  stepHeight: 0.38,
+  screenOffsetZ: 6.2,
 });
 
 export const SEAT_3D_PALETTE = Object.freeze({
@@ -149,8 +149,8 @@ export const buildSeatMap3DLayout = (data) => {
       z,
       width: roomWidth + 1.1,
       depth: rowSpacing,
-      leftLabelX: -(roomWidth / 2) - 0.85,
-      rightLabelX: (roomWidth / 2) + 0.85,
+      leftLabelX: -(roomWidth / 2) - 0.15,
+      rightLabelX: (roomWidth / 2) + 0.15,
     });
 
     for (let colIndex = 0; colIndex < totalColumns; colIndex += 1) {
@@ -185,28 +185,57 @@ export const buildSeatMap3DLayout = (data) => {
   });
 
   const frontRowZ = rows[0]?.z ?? 0;
-  const screenWidth = Math.max(roomWidth + 1.6, 7.2);
-  const screenHeight = Math.min(Math.max(screenWidth * 0.3, 2.5), 4.2);
+  const backRow = rows[rows.length - 1];
+  const backRowZ = backRow?.z ?? 0;
+  const backRowY = backRow?.y ?? 0;
+
+  // Màn hình chiếu chuẩn tỉ lệ điện ảnh 2.0:1, đặt xa hàng đầu và nâng cao bao quát toàn phòng
+  const screenWidth = Math.max(roomWidth + 2.6, 9.0);
+  const screenHeight = Math.min(Math.max(screenWidth / 2.0, 4.0), 6.8);
+  const screenBottomY = Math.max(1.25, backRowY * 0.28 + 0.95);
+  const screenZ = frontRowZ - screenOffsetZ;
   const screen = {
     width: screenWidth,
     height: screenHeight,
+    aspectRatio: Number((screenWidth / screenHeight).toFixed(2)),
     position: {
       x: 0,
-      y: screenHeight / 2 + 0.55,
-      z: frontRowZ - screenOffsetZ,
+      y: screenBottomY + screenHeight / 2,
+      z: screenZ,
     },
   };
 
+  // Không gian phòng chiếu cân đối, trần cao; tường sau màn hình nằm sát phía sau màn hình chiếu
+  const roomShellWidth = Math.max(roomWidth + 9.2, screenWidth + 5.6);
+  const roomFrontZ = screenZ - 0.55;
+  const roomBackZ = backRowZ + 8.0;
+  const roomShellDepth = roomBackZ - roomFrontZ;
+  const roomShellHeight = Math.max(screen.position.y + screenHeight / 2 + 4.2, backRowY + 8.4);
+  const room = {
+    width: roomShellWidth,
+    depth: roomShellDepth,
+    height: roomShellHeight,
+    frontZ: roomFrontZ,
+    backZ: roomBackZ,
+    centerZ: (roomFrontZ + roomBackZ) / 2,
+  };
+
   const roomDepth = totalRows * rowSpacing;
-  const spanRadius = Math.max(roomWidth, roomDepth + 2);
+  const spanRadius = Math.max(roomWidth, roomDepth + 4.2);
   const target = {
     x: 0,
-    y: ((totalRows - 1) * stepHeight) / 2 + 0.35,
-    z: -0.35,
+    y: backRowY * 0.45 + 1.35,
+    z: -0.9,
   };
-  const defaultDistance = Math.max(spanRadius * 1.15 + 3.2, 9.8);
-  const minDistance = Math.max(spanRadius * 0.45, 4.5);
-  const maxDistance = Math.max(spanRadius * 2.2 + 6, 20);
+
+  // Cho phép camera lùi ra ngoài phòng vừa đủ (~4-6 đơn vị ngoài tường) để bao quát trọn căn phòng
+  const roomDiagonal = Math.hypot(roomShellWidth, roomShellDepth);
+  const defaultDistance = Math.max(spanRadius * 1.24 + 2.8, 11.8);
+  const minDistance = Math.max(spanRadius * 0.42, 4.2);
+  const maxDistance = Math.max(
+    Math.min(roomDiagonal * 0.72 + 2.5, Math.max(roomShellWidth, roomShellDepth) * 0.92 + 3.5),
+    defaultDistance + 4.5,
+  );
 
   const defaultPos = getCameraPresetPosition({ target, defaultDistance }, 'center');
 
@@ -216,6 +245,7 @@ export const buildSeatMap3DLayout = (data) => {
     totalRows,
     totalColumns,
     screen,
+    room,
     camera: {
       target,
       position: defaultPos,
@@ -223,6 +253,41 @@ export const buildSeatMap3DLayout = (data) => {
       minDistance,
       maxDistance,
     },
+  };
+};
+
+/**
+ * Tính vị trí camera và tâm xoay đặt ngay tại tầm mắt ghế để người dùng
+ * nhìn thẳng ra màn hình ban đầu và có thể xoay đầu nhìn tự do 360° xung quanh phòng.
+ *
+ * @param {{ position: { x: number, y: number, z: number } }} seatItem
+ * @param {{ position: { x: number, y: number, z: number } } | null} screen
+ */
+export const getSeatPovCamera = (seatItem, screen) => {
+  if (!seatItem?.position) return null;
+  const eyePosition = {
+    x: seatItem.position.x,
+    y: seatItem.position.y + 1.24,
+    z: seatItem.position.z + 0.06,
+  };
+  const lookTarget = screen?.position
+    ? { x: screen.position.x, y: screen.position.y, z: screen.position.z }
+    : { x: 0, y: 2.2, z: seatItem.position.z - 6 };
+
+  const dx = lookTarget.x - eyePosition.x;
+  const dy = lookTarget.y - eyePosition.y;
+  const dz = lookTarget.z - eyePosition.z;
+  const len = Math.hypot(dx, dy, dz) || 1;
+  const orbitOffset = 0.02;
+
+  return {
+    position: {
+      x: eyePosition.x - (dx / len) * orbitOffset,
+      y: eyePosition.y - (dy / len) * orbitOffset,
+      z: eyePosition.z - (dz / len) * orbitOffset,
+    },
+    target: eyePosition,
+    lookAt: lookTarget,
   };
 };
 
@@ -235,11 +300,11 @@ export const buildSeatMap3DLayout = (data) => {
 export const getCameraPresetPosition = (cameraConfig, preset = 'center') => {
   const { target, defaultDistance } = cameraConfig;
   const presets = {
-    left: { azimuth: -Math.PI / 3, polar: 1.02, distanceScale: 1.05 },
-    center: { azimuth: 0, polar: 0.96, distanceScale: 1 },
-    right: { azimuth: Math.PI / 3, polar: 1.02, distanceScale: 1.05 },
-    back: { azimuth: Math.PI, polar: 0.96, distanceScale: 1.05 },
-    top: { azimuth: 0, polar: 0.38, distanceScale: 1.08 },
+    left: { azimuth: -Math.PI / 3, polar: 1.08, distanceScale: 1.04 },
+    center: { azimuth: 0, polar: 1.06, distanceScale: 1 },
+    right: { azimuth: Math.PI / 3, polar: 1.08, distanceScale: 1.04 },
+    back: { azimuth: Math.PI, polar: 1.02, distanceScale: 1.04 },
+    top: { azimuth: 0, polar: 0.42, distanceScale: 1.06 },
   };
   const chosen = presets[preset] || presets.center;
   const clampedAzimuth = Math.min(
