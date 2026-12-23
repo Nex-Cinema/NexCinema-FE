@@ -33,6 +33,7 @@ const PayOSModal = ({
   const [timeLeft, setTimeLeft] = useState(() => getRemainingSeconds(expiresAt));
   const [modalState, setModalState] = useState(() => (qrCode || checkoutUrl ? 'pending' : 'loading'));
   const mountedRef = useRef(true);
+  const timeLeftRef = useRef(timeLeft);
   const timeoutHandledRef = useRef(false);
   const terminalRef = useRef(false);
   const pendingTimersRef = useRef([]);
@@ -43,6 +44,7 @@ const PayOSModal = ({
   const onCloseRef = useRef(onClose);
   const onCancelRef = useRef(onCancel);
 
+  useEffect(() => { timeLeftRef.current = timeLeft; }, [timeLeft]);
   useEffect(() => { onSuccessRef.current = onSuccess; }, [onSuccess]);
   useEffect(() => { onPaymentConfirmedRef.current = onPaymentConfirmed; }, [onPaymentConfirmed]);
   useEffect(() => { onLatePaymentExitRef.current = onLatePaymentExit; }, [onLatePaymentExit]);
@@ -50,10 +52,13 @@ const PayOSModal = ({
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   useEffect(() => { onCancelRef.current = onCancel; }, [onCancel]);
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-    pendingTimersRef.current.forEach((id) => window.clearTimeout(id));
-    pendingTimersRef.current = [];
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      pendingTimersRef.current.forEach((id) => window.clearTimeout(id));
+      pendingTimersRef.current = [];
+    };
   }, []);
 
   const scheduleTimeout = useCallback((fn, delayMs) => {
@@ -87,17 +92,16 @@ const PayOSModal = ({
         return;
       }
 
-      setTimeLeft((current) => {
-        const next = Math.max(0, current - 1);
-        if (next === 0) {
-          window.clearInterval(timer);
-          scheduleTimeout(handleTimeout, 0);
-        }
-        return next;
-      });
+      const next = Math.max(0, timeLeftRef.current - 1);
+      timeLeftRef.current = next;
+      setTimeLeft(next);
+      if (next === 0) {
+        window.clearInterval(timer);
+        handleTimeout();
+      }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [expiresAt, hasValidExpiresAt, handleTimeout, isOpen, modalState, scheduleTimeout]);
+  }, [expiresAt, hasValidExpiresAt, handleTimeout, isOpen, modalState]);
 
   useEffect(() => {
     if (!isOpen || !maGiaoDich || modalState !== 'pending') return undefined;
