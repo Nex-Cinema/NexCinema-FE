@@ -162,7 +162,7 @@ export default function RefundRequestsTab({ activeTab }) {
           <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-xs leading-relaxed text-red-800">
             <AlertTriangle size={20} className="shrink-0 text-red-600 mt-0.5" />
             <p>
-              Hành động này sẽ từ chối đơn hoàn tiền. Trạng thái yêu cầu hoàn tiền chuyển thành &quot;Từ chối&quot;. Vé và giao dịch đặt vé vẫn sẽ ở trạng thái đã hủy (hoặc giữ nguyên).
+              Hành động này sẽ từ chối đơn hoàn tiền. Trạng thái yêu cầu hoàn tiền chuyển thành &quot;Từ chối&quot;, và phiếu đặt vé (nếu đang chờ duyệt hoàn tiền) sẽ được khôi phục về &quot;Đã thanh toán&quot;.
             </p>
           </div>
 

@@ -86,6 +86,10 @@ export default function RefundDetailModal({
                   {activeRefund.GiaoDich?.MaGiaoDichNgoai || '--'}
                 </span>
               </div>
+              <div className="col-span-2 flex items-center justify-between pt-2 border-t border-neutral-200/60">
+                <span className="text-neutral-500">Trạng thái phiếu đặt:</span>
+                <StatusBadge status={activeRefund.GiaoDich?.PhieuDatVe?.TrangThai || '--'} />
+              </div>
             </div>
           </div>
 
@@ -220,6 +224,14 @@ export default function RefundDetailModal({
                 {activeRefund.LyDo}
               </div>
             </div>
+            {activeRefund.TrangThai === 'TU_CHOI' && activeRefund.LyDoTuChoi && (
+              <div className="flex flex-col gap-1 pt-1">
+                <span className="text-red-700 font-semibold">Lý do từ chối (LyDoTuChoi):</span>
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3 font-medium text-red-900 whitespace-pre-wrap">
+                  {activeRefund.LyDoTuChoi}
+                </div>
+              </div>
+            )}
             <div className="flex justify-between items-center pt-1">
               <span className="text-neutral-500">Trạng thái:</span>
               <StatusBadge status={activeRefund.TrangThai} />
