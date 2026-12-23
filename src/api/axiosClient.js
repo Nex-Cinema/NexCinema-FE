@@ -111,6 +111,9 @@ axiosClient.interceptors.response.use(
     }
 
     const errData = error.response?.data;
+    if (errData && typeof errData === "object") {
+      return Promise.reject({ ...errData, status: error.response?.status });
+    }
     return Promise.reject(errData || error);
   },
 );

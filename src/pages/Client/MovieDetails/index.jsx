@@ -126,10 +126,10 @@ const MovieDetails = () => {
     setShouldReloadSeatMap(Date.now());
   };
 
-  const handleConfirmBooking = (seats, totalPrice, heldIds, maSuatChieu) => {
+  const handleConfirmBooking = (seats, totalPrice, heldIds, maSuatChieu, expiresAt) => {
     setConfirmedSeats(seats);
     setConfirmedTotalPrice(totalPrice);
-    holdTimer.activateHold(heldIds, maSuatChieu);
+    holdTimer.activateHold(heldIds, maSuatChieu, expiresAt);
     setBookingStage('payment');
   };
 
@@ -193,6 +193,9 @@ const MovieDetails = () => {
         onBackFromPayment={handleBackFromPayment}
         onConfirmBooking={handleConfirmBooking}
         onPaymentSuccess={handlePaymentSuccess}
+        onSyncExpiry={holdTimer.syncExpiry}
+        onSetHoldAutoExpirePaused={holdTimer.setHoldAutoExpirePaused}
+        onClearHold={holdTimer.clearHoldWithoutCancel}
         onHome={handleHome}
       />
     );
