@@ -55,6 +55,8 @@ const BookingFlow = ({
   onBackFromPayment,
   onConfirmBooking,
   onPaymentSuccess,
+  onSyncExpiry,
+  onClearHold,
   onHome,
 }) => {
   if (stage === 'ticket') {
@@ -86,6 +88,8 @@ const BookingFlow = ({
         heldSeatIds={heldSeatIds}
         onBack={onBackFromPayment}
         onPaymentSuccess={onPaymentSuccess}
+        onSyncExpiry={onSyncExpiry}
+        onClearHold={onClearHold}
         />
       </div>
     );

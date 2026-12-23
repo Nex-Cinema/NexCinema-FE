@@ -1,32 +1,32 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { cancelHeldSeats } from '../../api/bookingApi';
+import {
+  DEFAULT_HOLD_SECONDS,
+  getRemainingSeconds,
+  normalizeTimestampMs,
+} from '../../utils/paymentFlowHelper';
 
 /**
  * useSeatHoldTimer
  *
- * Manages the 10-minute countdown after seats are held.
- * Automatically cancels held seats when the timer expires.
- * Also registers an unmount cleanup to release seats if the user
- * navigates away before completing payment.
+ * Quản lý đồng hồ đếm ngược giữ ghế theo mốc thời gian thực (expiresAt) từ máy chủ.
+ * Tự động hủy ghế giữ khi hết hạn hoặc khi rời màn hình trước lúc thanh toán.
  *
- * @param {Function} onExpire – callback invoked when the 10-min timer hits zero
+ * @param {Function} onExpire – callback khi hết thời gian giữ ghế
  */
 const useSeatHoldTimer = (onExpire) => {
   const [heldSeatIds, setHeldSeatIds] = useState([]);
-  const [timeLeft, setTimeLeft] = useState(600); // seconds
+  const [timeLeft, setTimeLeft] = useState(DEFAULT_HOLD_SECONDS);
   const [activeShowtimeId, setActiveShowtimeId] = useState('');
 
-  // Stable refs so cleanup closures always have fresh values
   const hasActiveHoldRef = useRef(false);
   const heldSeatIdsRef = useRef([]);
   const maSuatChieuRef = useRef('');
+  const expiresAtMsRef = useRef(null);
   const isPaymentSuccessRef = useRef(false);
   const onExpireRef = useRef(onExpire);
 
-  // Keep onExpireRef current without re-triggering effects
   useEffect(() => { onExpireRef.current = onExpire; }, [onExpire]);
-
-  // Keep heldSeatIdsRef synced
   useEffect(() => { heldSeatIdsRef.current = heldSeatIds; }, [heldSeatIds]);
 
   // ── Unmount cleanup ───────────────────────────────────────────────────────
@@ -45,14 +45,15 @@ const useSeatHoldTimer = (onExpire) => {
     };
   }, []);
 
-  /** Cancel hold explicitly (back button, timer expiry). */
+  /** Hủy giữ ghế chủ động (nút quay lại, hết hạn). */
   const releaseHold = useCallback(async () => {
     const seatIds = heldSeatIdsRef.current;
     const maSuatChieu = maSuatChieuRef.current;
     hasActiveHoldRef.current = false;
+    expiresAtMsRef.current = null;
     setHeldSeatIds([]);
     setActiveShowtimeId('');
-    setTimeLeft(600);
+    setTimeLeft(DEFAULT_HOLD_SECONDS);
     if (seatIds.length > 0 && maSuatChieu) {
       try {
         await cancelHeldSeats(maSuatChieu, seatIds);
@@ -62,50 +63,83 @@ const useSeatHoldTimer = (onExpire) => {
     }
   }, []);
 
-  // ── 10-minute countdown ───────────────────────────────────────────────────
+  // ── Countdown dựa trên timestamp thực (không bị trôi khi đổi tab) ────────
   useEffect(() => {
-    let timerId = null;
-    if (heldSeatIds.length > 0) {
-      timerId = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            clearInterval(timerId);
-            releaseHold().finally(() => onExpireRef.current?.());
-            return 600;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-    return () => { if (timerId) clearInterval(timerId); };
+    if (heldSeatIds.length === 0) return undefined;
+
+    const timerId = window.setInterval(() => {
+      if (!hasActiveHoldRef.current) {
+        window.clearInterval(timerId);
+        return;
+      }
+
+      if (expiresAtMsRef.current) {
+        const next = getRemainingSeconds(expiresAtMsRef.current);
+        if (next <= 0) {
+          window.clearInterval(timerId);
+          releaseHold().finally(() => onExpireRef.current?.());
+          return;
+        }
+        setTimeLeft(next);
+        return;
+      }
+
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timerId);
+          releaseHold().finally(() => onExpireRef.current?.());
+          return DEFAULT_HOLD_SECONDS;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timerId);
   }, [heldSeatIds, releaseHold]);
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
-  /** Call after seats are successfully held via POST /dat-ve/giu-ghe */
-  const activateHold = (seatIds, maSuatChieu) => {
+  /** Kích hoạt đồng hồ sau khi POST /dat-ve/giu-ghe thành công. */
+  const activateHold = useCallback((seatIds, maSuatChieu, expiresAt) => {
+    const targetMs = normalizeTimestampMs(expiresAt) ?? (Date.now() + DEFAULT_HOLD_SECONDS * 1000);
     heldSeatIdsRef.current = seatIds;
     maSuatChieuRef.current = maSuatChieu;
-    setActiveShowtimeId(maSuatChieu);
+    expiresAtMsRef.current = targetMs;
     hasActiveHoldRef.current = true;
     isPaymentSuccessRef.current = false;
+    setActiveShowtimeId(maSuatChieu);
     setHeldSeatIds(seatIds);
-    setTimeLeft(600);
-  };
+    setTimeLeft(getRemainingSeconds(targetMs));
+  }, []);
 
-  /** Call after payment completes successfully */
-  const markPaymentSuccess = () => {
+  /** Đồng bộ lại mốc hết hạn theo HetHanLuc trả về từ POST /dat-ve/thanh-toan. */
+  const syncExpiry = useCallback((expiresAt) => {
+    if (!hasActiveHoldRef.current) return;
+    const targetMs = normalizeTimestampMs(expiresAt);
+    if (targetMs === null) return;
+    expiresAtMsRef.current = targetMs;
+    setTimeLeft(getRemainingSeconds(targetMs));
+  }, []);
+
+  /** Ngừng theo dõi giữ ghế mà không gọi hủy ghế (redirect VNPay hoặc sau Late Payment). */
+  const clearHoldWithoutCancel = useCallback(() => {
     isPaymentSuccessRef.current = true;
     hasActiveHoldRef.current = false;
+    expiresAtMsRef.current = null;
     setHeldSeatIds([]);
     setActiveShowtimeId('');
-  };
+  }, []);
+
+  /** Giữ nguyên tên hàm tương thích ngược khi thanh toán thành công. */
+  const markPaymentSuccess = clearHoldWithoutCancel;
 
   return {
     heldSeatIds,
     timeLeft,
     activeShowtimeId,
     activateHold,
+    syncExpiry,
+    clearHoldWithoutCancel,
     markPaymentSuccess,
     releaseHold,
   };
