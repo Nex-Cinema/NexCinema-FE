@@ -74,6 +74,7 @@ const CounterSales = () => {
   const activeShowtimeIdRef = useRef('');
   const seatsRef = useRef([]);
   const selectedSeatIdsRef = useRef([]);
+  const resultRef = useRef(null);
   const isSubmittingRef = useRef(false);
   const isRecreatingRef = useRef(false);
 
@@ -88,6 +89,10 @@ const CounterSales = () => {
   useEffect(() => {
     selectedSeatIdsRef.current = selectedSeatIds;
   }, [selectedSeatIds]);
+
+  useEffect(() => {
+    resultRef.current = result;
+  }, [result]);
 
   const loadSeats = useCallback(async (showtimeId) => {
     if (!showtimeId) return;
@@ -148,13 +153,22 @@ const CounterSales = () => {
       if (switchedShowtime) {
         selectedSeatIdsRef.current = [];
         setSelectedSeatIds([]);
-        setResult((current) => (
-          current?.TrangThai === 'CHO_THANH_TOAN' || current?.TrangThai === 'LATE_PAYMENT'
+        setResult((current) => {
+          const next = current?.TrangThai === 'CHO_THANH_TOAN' || current?.TrangThai === 'LATE_PAYMENT'
             ? current
-            : null
-        ));
+            : null;
+          resultRef.current = next;
+          return next;
+        });
       }
-      if (nextId) await loadSeats(nextId);
+      if (nextId) {
+        await loadSeats(nextId);
+      } else {
+        seatsRef.current = [];
+        selectedSeatIdsRef.current = [];
+        setSeats([]);
+        setSelectedSeatIds([]);
+      }
     } catch {
       if (reqSeq === loadSeqRef.current) setError(true);
     } finally {
@@ -175,7 +189,14 @@ const CounterSales = () => {
         const firstId = items[0]?.MaSuatChieu || '';
         activeShowtimeIdRef.current = firstId;
         setSelectedShowtimeId(firstId);
-        if (firstId) await loadSeats(firstId);
+        if (firstId) {
+          await loadSeats(firstId);
+        } else {
+          seatsRef.current = [];
+          selectedSeatIdsRef.current = [];
+          setSeats([]);
+          setSelectedSeatIds([]);
+        }
       } catch {
         if (active && initSeq === loadSeqRef.current) setError(true);
       } finally {
@@ -193,39 +214,64 @@ const CounterSales = () => {
     let active = true;
     let checking = false;
     const timer = window.setInterval(async () => {
-      if (checking) return;
+      if (checking || isRecreatingRef.current) return;
       checking = true;
       try {
         const status = await getCounterPayosStatus(transactionId);
-        if (!active) return;
+        if (!active || isRecreatingRef.current) return;
         const targetShowtimeId = activeShowtimeIdRef.current;
         if (status.trangThaiGiaoDich === 'THANH_CONG') {
           window.clearInterval(timer);
           const bookingStatus = status.trangThaiPhieuDatVe;
           if (!bookingStatus || bookingStatus === 'DA_THANH_TOAN') {
-            setResult((current) => (
-              current && current.payment?.maGiaoDich === transactionId && current.TrangThai === 'CHO_THANH_TOAN'
-                ? { ...current, TrangThai: 'DA_THANH_TOAN', QRPayload: `QR_${status.maPhieuDat}` }
-                : current
-            ));
+            setResult((current) => {
+              if (!current || current.payment?.maGiaoDich !== transactionId || current.TrangThai !== 'CHO_THANH_TOAN') {
+                return current;
+              }
+              const next = { ...current, TrangThai: 'DA_THANH_TOAN', QRPayload: `QR_${status.maPhieuDat}` };
+              resultRef.current = next;
+              return next;
+            });
             showSuccess('Đã nhận chuyển khoản và phát hành vé');
           } else {
-            setResult((current) => (
-              current && current.payment?.maGiaoDich === transactionId && current.TrangThai === 'CHO_THANH_TOAN'
-                ? { ...current, TrangThai: 'LATE_PAYMENT', bookingStatus, maGiaoDich: transactionId }
-                : current
-            ));
+            setResult((current) => {
+              if (!current || current.payment?.maGiaoDich !== transactionId || current.TrangThai !== 'CHO_THANH_TOAN') {
+                return current;
+              }
+              const next = { ...current, TrangThai: 'LATE_PAYMENT', bookingStatus, maGiaoDich: transactionId };
+              resultRef.current = next;
+              return next;
+            });
             showWarning('Đã nhận chuyển khoản sau khi hết hạn giữ ghế. Hệ thống đã tạo yêu cầu hoàn tiền.');
           }
           if (targetShowtimeId === activeShowtimeIdRef.current) await loadSeats(targetShowtimeId);
         } else if (status.trangThaiGiaoDich === 'THAT_BAI') {
           window.clearInterval(timer);
-          setResult((current) => (
-            current && current.payment?.maGiaoDich === transactionId && current.TrangThai === 'CHO_THANH_TOAN'
-              ? { ...current, TrangThai: 'DA_HUY' }
-              : current
-          ));
+          if (status.trangThaiPhieuDatVe === 'CHO_THANH_TOAN') {
+            showWarning('Mã QR PayOS hiện tại không còn hiệu lực. Bạn có thể bấm "Tạo lại mã QR PayOS".');
+            return;
+          }
+          setResult((current) => {
+            if (!current || current.payment?.maGiaoDich !== transactionId || current.TrangThai !== 'CHO_THANH_TOAN') {
+              return current;
+            }
+            const next = { ...current, TrangThai: 'DA_HUY' };
+            resultRef.current = next;
+            return next;
+          });
           showError('Giao dịch chuyển khoản không thành công');
+          if (targetShowtimeId === activeShowtimeIdRef.current) await loadSeats(targetShowtimeId);
+        } else if (status.trangThaiGiaoDich === 'DA_HOAN_TIEN') {
+          window.clearInterval(timer);
+          setResult((current) => {
+            if (!current || current.payment?.maGiaoDich !== transactionId || current.TrangThai !== 'CHO_THANH_TOAN') {
+              return current;
+            }
+            const next = { ...current, TrangThai: 'DA_HOAN_TIEN', maGiaoDich: transactionId };
+            resultRef.current = next;
+            return next;
+          });
+          showWarning('Giao dịch đã được hoàn tiền. Vui lòng kiểm tra tại Quản lý giao dịch.');
           if (targetShowtimeId === activeShowtimeIdRef.current) await loadSeats(targetShowtimeId);
         }
       } catch {
@@ -250,6 +296,7 @@ const CounterSales = () => {
     const nextId = event.target.value;
     activeShowtimeIdRef.current = nextId;
     selectedSeatIdsRef.current = [];
+    resultRef.current = null;
     setSelectedShowtimeId(nextId);
     setSelectedSeatIds([]);
     setResult(null);
@@ -284,15 +331,16 @@ const CounterSales = () => {
       if (!nextPayment?.maGiaoDich) {
         throw new Error('Phản hồi tạo lại mã QR PayOS không hợp lệ');
       }
-      let didUpdate = false;
-      setResult((current) => {
-        if (!current || current.MaPhieuDat !== targetBookingId || current.TrangThai !== 'CHO_THANH_TOAN') {
-          return current;
-        }
-        didUpdate = true;
-        return { ...current, payment: nextPayment };
-      });
-      if (didUpdate) showSuccess('Đã tạo lại mã QR PayOS mới');
+      const current = resultRef.current;
+      if (current && current.MaPhieuDat === targetBookingId && current.TrangThai === 'CHO_THANH_TOAN') {
+        resultRef.current = { ...current, payment: nextPayment };
+        setResult((prev) => (
+          prev && prev.MaPhieuDat === targetBookingId && prev.TrangThai === 'CHO_THANH_TOAN'
+            ? { ...prev, payment: nextPayment }
+            : prev
+        ));
+        showSuccess('Đã tạo lại mã QR PayOS mới');
+      }
     } catch (requestError) {
       showError(getErrorMessage(requestError, 'Không thể tạo lại mã QR PayOS'));
       if (targetShowtimeId === activeShowtimeIdRef.current) {
@@ -331,6 +379,7 @@ const CounterSales = () => {
         ...(guest.name.trim() && { TenKhachHang: guest.name.trim() }),
         ...(guest.phone.trim() && { SoDienThoai: guest.phone.trim() }),
       });
+      resultRef.current = data;
       setResult(data);
       selectedSeatIdsRef.current = [];
       setSelectedSeatIds([]);
@@ -452,6 +501,36 @@ const CounterSales = () => {
                       <h2 className="font-bold text-amber-900">Thanh toán trễ — đã tạo yêu cầu hoàn tiền</h2>
                       <p className="mt-1 text-xs leading-relaxed text-amber-800">
                         Đã nhận chuyển khoản sau khi hết hạn giữ ghế ({bookingStatusLabels[result.bookingStatus] || result.bookingStatus}). Hệ thống đã ghi nhận và tạo yêu cầu hoàn tiền, vui lòng kiểm tra tại Quản lý giao dịch.
+                      </p>
+                      <dl className="mt-3 space-y-1 text-xs text-amber-900">
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-amber-700">Mã phiếu đặt:</dt>
+                          <dd><code className="break-all font-semibold">{result.MaPhieuDat}</code></dd>
+                        </div>
+                        {result.maGiaoDich && (
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-amber-700">Mã giao dịch:</dt>
+                            <dd><code className="break-all font-semibold">{result.maGiaoDich}</code></dd>
+                          </div>
+                        )}
+                      </dl>
+                      <Link
+                        to="/admin/transactions"
+                        className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-amber-700"
+                      >
+                        Xem Quản lý giao dịch
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              ) : result.TrangThai === 'DA_HOAN_TIEN' ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-left">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="mt-0.5 shrink-0 text-amber-600" size={20} />
+                    <div className="min-w-0">
+                      <h2 className="font-bold text-amber-900">Giao dịch đã được hoàn tiền</h2>
+                      <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                        Giao dịch PayOS này đã được hoàn tiền. Vui lòng kiểm tra trạng thái tại Quản lý giao dịch.
                       </p>
                       <dl className="mt-3 space-y-1 text-xs text-amber-900">
                         <div className="flex justify-between gap-2">

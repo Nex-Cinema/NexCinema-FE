@@ -42,6 +42,11 @@ test('CounterSales and Showtimes include concurrency and stale-state guards', ()
   assert.match(counterSales, /seatRequestSeqRef/);
   assert.match(counterSales, /isSubmittingRef/);
   assert.match(counterSales, /isRecreatingRef/);
+  assert.match(counterSales, /resultRef/);
+  assert.match(counterSales, /checking \|\| isRecreatingRef\.current/);
+  assert.match(counterSales, /!active \|\| isRecreatingRef\.current/);
+  assert.match(counterSales, /DA_HOAN_TIEN/);
+  assert.match(counterSales, /status\.trangThaiPhieuDatVe === 'CHO_THANH_TOAN'/);
   assert.match(counterSales, /!nextPayment\?\.maGiaoDich/);
   assert.match(counterSales, /\+07:00/);
   assert.match(counterSales, /Đã bỏ chọn ghế không còn khả dụng/);

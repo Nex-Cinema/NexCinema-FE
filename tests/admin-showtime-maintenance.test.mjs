@@ -148,7 +148,7 @@ test('getShowtimeSeats distinguishes BAO_TRI, room locks, and showtime maintenan
 
   assert.equal(byLabel.B2.TrangThai, 3);
   assert.equal(byLabel.B2.KhaDung, 0);
-  assert.equal(byLabel.B2.IsShowtimeMaintenance, false);
+  assert.equal(byLabel.B2.IsShowtimeMaintenance, true);
 });
 
 test('getShowtimeSeats returns empty array safely when response data is not an array', async () => {

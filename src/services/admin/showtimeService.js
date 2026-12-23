@@ -112,7 +112,11 @@ const showtimeService = {
         TrangThai: gsc.TrangThai === 'DA_DAT' ? 1 : (gsc.TrangThai === 'DANG_GIU' ? 2 : (isMaintenance ? 3 : 0)),
         KhaDung: !isMaintenance ? 1 : 0,
         IsRoomLocked: Boolean(isRoomLocked),
-        IsShowtimeMaintenance: gsc.TrangThai === 'BAO_TRI' && !isRoomLocked && Boolean(gsc.MaGheSuatChieu),
+        IsShowtimeMaintenance: (
+          (gsc.TrangThai === 'BAO_TRI' || (gsc.TrangThai === 'TRONG' && gsc.KhaDung === false))
+          && !isRoomLocked
+          && Boolean(gsc.MaGheSuatChieu)
+        ),
         TenLoaiGhe: gsc.Ghe?.LoaiGhe?.TenLoaiGhe || 'Thường',
         GiaVe: Number(gsc.GiaVe || 0),
       };
