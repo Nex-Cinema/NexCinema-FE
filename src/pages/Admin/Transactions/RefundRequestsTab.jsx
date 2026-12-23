@@ -8,7 +8,7 @@ import { AlertTriangle, Eye, Check, X } from 'lucide-react';
 import Modal from '../../../components/Admin/Common/Modal';
 import AdminButton from '../../../components/Admin/Common/AdminButton';
 import FormField from '../../../components/Admin/Common/FormField';
-import ConfirmDialog from '../../../components/Common/ConfirmDialog';
+import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import useRefundRequests from './useRefundRequests';
 import RefundDetailModal from './RefundDetailModal';
 
@@ -31,12 +31,12 @@ export default function RefundRequestsTab({ activeTab }) {
         const sc = r.GiaoDich?.PhieuDatVe?.ChiTietDatVes?.[0]?.GheSuatChieu?.SuatChieu;
         
         return (
-          <div className="flex flex-col max-w-[200px]">
+          <div className="flex flex-col max-w-[165px]">
             <span className="font-bold text-slate-300 text-xs truncate" title={phim?.TenPhim || 'N/A'}>
               {phim?.TenPhim || 'N/A'}
             </span>
-            <span className="text-[10px] text-slate-500 font-medium font-mono">
-              Phòng: {room?.TenPhong || 'N/A'} | {sc ? `${sc.GioChieu.substring(0, 5)} ${sc.NgayChieu}` : ''}
+            <span className="text-[10px] text-slate-500 font-medium font-mono truncate">
+              {room?.TenPhong || 'N/A'} | {sc ? `${sc.GioChieu.substring(0, 5)} ${sc.NgayChieu}` : ''}
             </span>
           </div>
         );
@@ -49,7 +49,7 @@ export default function RefundRequestsTab({ activeTab }) {
     {
       header: 'Lý do',
       render: (r) => (
-        <span className="text-xs text-slate-400 truncate max-w-[150px] inline-block font-medium" title={r.LyDo}>
+        <span className="text-xs text-slate-400 truncate max-w-[130px] inline-block font-medium" title={r.LyDo}>
           {r.LyDo}
         </span>
       )
@@ -60,7 +60,16 @@ export default function RefundRequestsTab({ activeTab }) {
     },
     {
       header: 'Ngày yêu cầu',
-      render: (r) => <span className="text-xs text-slate-500 font-mono">{r.NgayTao ? new Date(r.NgayTao).toISOString().replace('T', ' ').substring(0, 19) : '--'}</span>
+      render: (r) => {
+        if (!r.NgayTao) return <span className="text-xs text-slate-500 font-mono">--</span>;
+        const iso = new Date(r.NgayTao).toISOString();
+        return (
+          <div className="flex flex-col text-[11px] text-slate-500 font-mono leading-tight">
+            <span>{iso.slice(0, 10)}</span>
+            <span className="text-[10px] text-slate-400">{iso.slice(11, 16)}</span>
+          </div>
+        );
+      }
     },
     {
       header: 'Ngày xử lý',
@@ -140,7 +149,7 @@ export default function RefundRequestsTab({ activeTab }) {
           ) : (
             <>
               <div className="overflow-x-auto w-full custom-scrollbar">
-                <AdminTable columns={refundColumns} data={refundRequests} rowKey="MaHoanTien" />
+                <AdminTable columns={refundColumns} data={refundRequests} rowKey="MaHoanTien" showDetailAction={false} />
               </div>
               <AdminPagination
                 page={refundPagination.page}

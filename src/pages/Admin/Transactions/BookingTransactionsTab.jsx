@@ -49,9 +49,9 @@ export default function BookingTransactionsTab() {
     {
       header: 'Nội dung mua vé',
       render: (t) => (
-        <div className="flex flex-col max-w-[200px]">
+        <div className="flex flex-col max-w-[165px]">
           <span className="font-bold text-slate-300 text-xs truncate" title={t.Phim}>{t.Phim}</span>
-          <span className="text-[10px] text-slate-500 font-medium">Ghế: {t.Ghe}</span>
+          <span className="text-[10px] text-slate-500 font-medium truncate">Ghế: {t.Ghe}</span>
         </div>
       ),
     },
@@ -95,11 +95,19 @@ export default function BookingTransactionsTab() {
     },
     {
       header: 'Ngày giao dịch',
-      render: (t) => <span className="text-xs text-slate-400 font-mono">{t.NgayGiaoDich || '--'}</span>,
+      render: (t) => {
+        if (!t.NgayGiaoDich) return <span className="text-xs text-slate-400 font-mono">--</span>;
+        return (
+          <div className="flex flex-col text-[11px] text-slate-400 font-mono leading-tight">
+            <span>{t.NgayGiaoDich.slice(0, 10)}</span>
+            <span className="text-[10px] text-slate-500">{t.NgayGiaoDich.slice(11, 16)}</span>
+          </div>
+        );
+      },
     },
     {
       header: 'Ghi chú',
-      render: (t) => <span className="text-xs text-slate-500 truncate max-w-[160px] inline-block" title={t.GhiChu}>{t.GhiChu || '--'}</span>,
+      render: (t) => <span className="text-xs text-slate-500 truncate max-w-[115px] inline-block" title={t.GhiChu}>{t.GhiChu || '--'}</span>,
     },
     {
       header: 'Hành động',
