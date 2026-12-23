@@ -95,7 +95,7 @@ const TransactionRefundModalContent = ({
             checked={confirmedManualTransfer}
             onChange={(e) => setConfirmedManualTransfer(e.target.checked)}
             disabled={isSubmitting}
-            className="mt-0.5 size-4 shrink-0 accent-[#c91920]"
+            className="mt-0.5 size-4 shrink-0 accent-red-700"
           />
           <span>Tôi xác nhận đã chuyển khoản hoàn tiền thủ công cho khách hàng.</span>
         </label>

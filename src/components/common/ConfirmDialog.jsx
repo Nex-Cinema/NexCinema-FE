@@ -9,13 +9,13 @@ const VARIANT_CONFIG = {
     ringClass: 'nex-confirm-ring--danger',
     defaultSignalRing: true,
     consequenceClass: 'border-red-200 bg-red-50 text-red-800',
-    confirmBtn: 'bg-[#c91920] hover:bg-[#a9141a] text-white',
+    confirmBtn: 'bg-red-700 hover:bg-red-800 text-white',
   },
   warning: {
     Icon: AlertTriangle,
     iconWrap: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
     ringClass: 'nex-confirm-ring--warning',
-    defaultSignalRing: true,
+    defaultSignalRing: false,
     consequenceClass: 'border-amber-200 bg-amber-50 text-amber-900',
     confirmBtn: 'bg-amber-600 hover:bg-amber-700 text-white',
   },
@@ -58,9 +58,9 @@ const ConfirmDialogContent = ({
       size="sm"
       hideHeader
       disableClose={isLoading}
-      ariaLabel={title}
+      ariaLabelledBy={titleId}
       bodyClassName="relative p-6"
-      layerClassName="z-[100]"
+      layerClassName="z-[120]"
     >
       <button
         type="button"
@@ -109,7 +109,7 @@ const ConfirmDialogContent = ({
               checked={frictionChecked}
               onChange={(event) => setFrictionChecked(event.target.checked)}
               disabled={isLoading}
-              className="mt-0.5 size-4 shrink-0 accent-[#c91920]"
+              className="mt-0.5 size-4 shrink-0 accent-red-700"
             />
             <span>{frictionLabel}</span>
           </label>

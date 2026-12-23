@@ -88,8 +88,7 @@ const ReviewModal = ({
                 >
                   <Star
                     size={34}
-                    fill={isHighlighted ? '#f59e0b' : 'none'}
-                    className={isHighlighted ? 'text-amber-500' : 'text-neutral-300 transition-colors'}
+                    className={isHighlighted ? 'fill-amber-500 text-amber-500' : 'text-neutral-300 transition-colors'}
                   />
                 </button>
               );

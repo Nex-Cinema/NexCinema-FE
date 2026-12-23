@@ -1,4 +1,4 @@
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -10,6 +10,25 @@ const SIZE_CLASSES = {
   lg: 'max-w-[820px]',
   wide: 'max-w-[1040px]',
   xl: 'max-w-[1040px]',
+};
+
+const FOCUSABLE_SELECTOR = [
+  'button:not([disabled])',
+  '[href]',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+// Module-level modal stack so Escape, Tab focus trap and body scroll lock
+// only coordinate on the topmost open modal regardless of close order.
+const modalStack = [];
+let lockedOverflow = null;
+
+const getFocusableElements = (container) => {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR));
 };
 
 const BaseModal = ({
@@ -27,30 +46,83 @@ const BaseModal = ({
   panelClassName = '',
   layerClassName = '',
   ariaLabel,
+  ariaLabelledBy,
 }) => {
   const titleId = useId();
+  const panelRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  const disableCloseRef = useRef(disableClose);
+
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  useEffect(() => { disableCloseRef.current = disableClose; }, [disableClose]);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
-    const previousOverflow = document.body.style.overflow;
+    if (!isOpen || typeof document === 'undefined') return undefined;
+
+    const entry = Symbol('nex-modal');
+    const previousFocus = document.activeElement;
+
+    if (modalStack.length === 0) {
+      lockedOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    modalStack.push(entry);
+
+    const panel = panelRef.current;
+    const focusables = getFocusableElements(panel);
+    if (focusables.length > 0) focusables[0].focus();
+    else panel?.focus();
+
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && !disableClose) {
-        onClose?.();
+      if (modalStack[modalStack.length - 1] !== entry) return;
+
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        if (!disableCloseRef.current) onCloseRef.current?.();
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+      const currentPanel = panelRef.current;
+      const items = getFocusableElements(currentPanel);
+      if (items.length === 0) {
+        event.preventDefault();
+        currentPanel?.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === currentPanel)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (!currentPanel?.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
       }
     };
-    document.body.style.overflow = 'hidden';
+
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', handleKeyDown);
+      const index = modalStack.lastIndexOf(entry);
+      if (index !== -1) modalStack.splice(index, 1);
+      if (modalStack.length === 0) {
+        document.body.style.overflow = lockedOverflow ?? '';
+        lockedOverflow = null;
+      }
+      previousFocus?.focus?.();
     };
-  }, [isOpen, disableClose, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const sizeClass = SIZE_CLASSES[size] || SIZE_CLASSES.default;
+  const resolvedLabelledBy = ariaLabelledBy || (!hideHeader && title ? titleId : undefined);
   const handleClose = () => {
-    if (!disableClose) onClose?.();
+    if (!disableCloseRef.current) onCloseRef.current?.();
   };
 
   const content = (
@@ -58,8 +130,8 @@ const BaseModal = ({
       className={`nex-modal-layer ${layerClassName}`.trim()}
       role="dialog"
       aria-modal="true"
-      aria-labelledby={!hideHeader && title ? titleId : undefined}
-      aria-label={hideHeader || !title ? ariaLabel || title || 'Hộp thoại' : undefined}
+      aria-labelledby={resolvedLabelledBy}
+      aria-label={!resolvedLabelledBy ? ariaLabel || title || 'Hộp thoại' : undefined}
     >
       <button
         type="button"
@@ -70,6 +142,8 @@ const BaseModal = ({
         tabIndex={-1}
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={`nex-modal-panel ${sizeClass} ${panelClassName}`.trim()}
         data-size={size}
       >
@@ -82,7 +156,7 @@ const BaseModal = ({
                 </p>
               )}
               {title && (
-                <h3 id={titleId} className="truncate text-lg font-bold tracking-tight text-neutral-950 sm:text-xl">
+                <h3 id={titleId} className="line-clamp-2 text-lg font-bold leading-snug tracking-tight text-neutral-950 sm:text-xl">
                   {title}
                 </h3>
               )}

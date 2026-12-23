@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -78,13 +79,26 @@ test('ConfirmDialog implements severity signal ring, consequence box and frictio
   }));
 
   assert.match(dangerHtml, /nex-modal-layer/);
+  assert.match(dangerHtml, /z-\[120\]/);
   assert.match(dangerHtml, /nex-confirm-ring--danger/);
+  assert.match(dangerHtml, /aria-labelledby="([^"]+)"[\s\S]*<h2 id="\1"/);
   assert.match(dangerHtml, /Không thể khôi phục sau khi xác nhận\./);
   assert.match(dangerHtml, /type="checkbox"/);
   assert.match(dangerHtml, /Tôi hiểu rủi ro và muốn tiếp tục/);
   assert.match(dangerHtml, /<button[^>]*disabled=""[^>]*>Xóa phim<\/button>/);
   assert.match(dangerHtml, /Giữ lại/);
-  assert.doesNotMatch(dangerHtml, /#131A2A/);
+  assert.doesNotMatch(dangerHtml, /#131A2A|#c91920|#a9141a/);
+
+  const warningHtml = renderToStaticMarkup(createElement(ConfirmDialog, {
+    isOpen: true,
+    variant: 'warning',
+    title: 'Hủy phiếu đặt chờ?',
+    message: 'Ghế sẽ được giải phóng.',
+    confirmText: 'Xác nhận hủy',
+    onConfirm() {},
+    onCancel() {},
+  }));
+  assert.doesNotMatch(warningHtml, /nex-confirm-ring--/);
 
   const infoHtml = renderToStaticMarkup(createElement(ConfirmDialog, {
     isOpen: true,
@@ -173,4 +187,21 @@ test('RefundRequestModal, ReviewModal and TransactionRefundModal use unified lig
   assert.match(txRefundHtml, /type="checkbox"/);
   assert.match(txRefundHtml, /chuyển khoản hoàn tiền thủ công/);
   assert.match(txRefundHtml, /disabled=""[^>]*><span>Xác nhận đã hoàn tiền<\/span><\/button>/);
+});
+
+test('BaseModal uses @layer components, mobile admin rules, modal stack, Escape and focus trap', async () => {
+  const [css, baseModalSource] = await Promise.all([
+    readFile(new URL('../src/index.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/common/BaseModal.jsx', import.meta.url), 'utf8'),
+  ]);
+
+  assert.match(css, /@layer components\s*\{[\s\S]*\.nex-modal-layer/);
+  assert.match(css, /z-index:\s*110/);
+  assert.match(css, /@media \(max-width:\s*767px\)[\s\S]*\.nex-modal-layer\.admin-modal-layer/);
+  assert.match(baseModalSource, /const modalStack = \[\]/);
+  assert.match(baseModalSource, /modalStack\[modalStack\.length - 1\] !== entry/);
+  assert.match(baseModalSource, /onCloseRef/);
+  assert.match(baseModalSource, /disableCloseRef/);
+  assert.match(baseModalSource, /event\.key !== 'Tab'/);
+  assert.match(baseModalSource, /previousFocus\?\.focus\?\.\(\)/);
 });
