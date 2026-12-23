@@ -88,6 +88,12 @@ const RefundRequestsTab = ({
                       <span className="font-bold text-gray-500">Lý do hoàn tiền:</span>
                       <span className="text-white italic">"{refund.LyDo}"</span>
                     </p>
+                    {refund.TrangThai === 'TU_CHOI' && refund.LyDoTuChoi && (
+                      <div className="col-span-2 mt-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                        <span className="font-bold text-rose-300">Lý do từ chối: </span>
+                        <span>{refund.LyDoTuChoi}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

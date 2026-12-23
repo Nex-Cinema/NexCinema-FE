@@ -7,6 +7,8 @@ import { getCustomerProfile, updateCustomerProfile, changeCustomerPassword } fro
 import { getBookingHistory, getBookingDetail } from '../../../api/bookingHistoryApi';
 import { cancelBooking, requestRefund, getMyRefundRequests } from '../../../api/refundApi';
 import { getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
+import { getLatestRefundForBooking, isUpcomingBooking } from '../../../utils/refundLifecycleHelper';
+import { getErrorMessage } from '../../../utils/toastHelper';
 
 // Sub-components
 import ProfileSidebar from './ProfileSidebar';
@@ -89,12 +91,14 @@ const Profile = () => {
 
   const upcomingTickets = bookings.filter(item => {
     const s = getShowtimeStartFromBooking(item);
-    return item.TrangThai === 'DA_THANH_TOAN' && s && s >= now;
+    return isUpcomingBooking(item, s, now);
   });
   const pastTickets = bookings.filter(item => {
     const s = getShowtimeStartFromBooking(item);
-    return !s || item.TrangThai !== 'DA_THANH_TOAN' || s < now;
+    return !isUpcomingBooking(item, s, now);
   });
+  const selectedBookingRefund = getLatestRefundForBooking(refundRequests, selectedBookingId);
+  const isResubmitRefund = selectedBookingRefund?.TrangThai === 'TU_CHOI';
 
   // ─── Data fetching ──────────────────────────
   const fetchBookingsAndRefunds = async (showLoading = true) => {
@@ -187,7 +191,7 @@ const Profile = () => {
         payload.LyDoHoan = cancelReason.trim();
       }
       await cancelBooking(selectedBookingId, payload);
-      toast.success('Hủy vé thành công, yêu cầu hoàn tiền đang chờ duyệt!');
+      toast.success('Đã gửi yêu cầu hoàn tiền. Vé của bạn đang chờ quản trị viên duyệt.');
       setIsCancelModalOpen(false);
       await fetchBookingsAndRefunds(false);
       if (isDetailOpen && bookingDetail?.MaPhieuDat === selectedBookingId) {
@@ -195,7 +199,7 @@ const Profile = () => {
       }
     } catch (err) {
       console.error('Lỗi khi hủy vé:', err);
-      toast.error(err.response?.data?.message || err.message || 'Hủy vé thất bại.');
+      toast.error(getErrorMessage(err, 'Gửi yêu cầu hoàn tiền thất bại.'));
     } finally {
       setIsSubmittingCancel(false);
       toast.dismiss(toastId);
@@ -228,7 +232,7 @@ const Profile = () => {
       }
     } catch (err) {
       console.error('Lỗi khi yêu cầu hoàn tiền:', err);
-      toast.error(err.response?.data?.message || err.message || 'Gửi yêu cầu hoàn tiền thất bại.');
+      toast.error(getErrorMessage(err, 'Gửi yêu cầu hoàn tiền thất bại.'));
     } finally {
       setIsSubmittingRefund(false);
       toast.dismiss(toastId);
@@ -420,14 +424,19 @@ const Profile = () => {
         onRefundRequest={handleOpenRefundModal}
       />
 
-      <CancelBookingModal
-        isOpen={isCancelModalOpen}
-        cancelReason={cancelReason}
-        onCancelReasonChange={setCancelReason}
-        isSubmitting={isSubmittingCancel}
-        onClose={() => setIsCancelModalOpen(false)}
-        onSubmit={handleCancelBookingSubmit}
-      />
+      {isCancelModalOpen && (
+        <CancelBookingModal
+          key={`${selectedBookingId || 'cancel'}-${selectedBookingRefund?.MaHoanTien || 'new'}`}
+          isOpen={isCancelModalOpen}
+          cancelReason={cancelReason}
+          onCancelReasonChange={setCancelReason}
+          initialBankInfo={isResubmitRefund ? selectedBookingRefund : null}
+          isResubmit={isResubmitRefund}
+          isSubmitting={isSubmittingCancel}
+          onClose={() => setIsCancelModalOpen(false)}
+          onSubmit={handleCancelBookingSubmit}
+        />
+      )}
 
       <RefundRequestModal
         isOpen={isRefundRequestOpen}

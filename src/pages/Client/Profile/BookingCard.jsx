@@ -4,6 +4,12 @@ import { formatVND, formatDateTime } from '../../../utils/formatHelper';
 import { getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
 import { getBookingStatusLabel, getRefundStatusLabel } from '../../../utils/statusHelper';
 import { getMovieVisuals } from '../../../utils/visualHelper';
+import {
+  REFUND_CUTOFF_MINUTES,
+  canRequestBookingRefund,
+  getLatestRefundForBooking,
+  isRefundWindowClosed,
+} from '../../../utils/refundLifecycleHelper';
 
 /**
  * BookingCard — renders a single booking item row in the booking history/upcoming list.
@@ -16,7 +22,6 @@ const BookingCard = ({
   activeTab,
   onViewDetail,
   onCancelBooking,
-  onRefundRequest,
   onReview,
 }) => {
   const visuals = getMovieVisuals({ TenPhim: booking.Phim?.TenPhim });
@@ -24,13 +29,12 @@ const BookingCard = ({
   const reconstructedMovie = { title: booking.Phim?.TenPhim };
 
   const showtimeStart = getShowtimeStartFromBooking(booking);
-  const isFuture = showtimeStart && showtimeStart >= now;
-  const refundReq = refundRequests.find(r => r.PhieuDatVe?.MaPhieuDat === booking.MaPhieuDat);
+  const refundReq = getLatestRefundForBooking(refundRequests, booking.MaPhieuDat);
   const refundStatusLabel = refundReq ? getRefundStatusLabel(refundReq.TrangThai) : null;
-  const hasRefundRecord = !!refundReq;
+  const isRejectedRefund = refundReq?.TrangThai === 'TU_CHOI';
 
-  const canCancel = booking.TrangThai === 'DA_THANH_TOAN' && isFuture && !hasRefundRecord;
-  const canRequestRefund = booking.TrangThai === 'DA_HUY' && isFuture && !hasRefundRecord;
+  const canCancel = canRequestBookingRefund(booking, refundReq, showtimeStart, now);
+  const refundExpired = isRefundWindowClosed(booking, refundReq, showtimeStart, now);
 
   return (
     <div className="glass-effect rounded-2xl border border-white/5 p-5 flex flex-col md:flex-row items-center gap-6 hover:border-white/10 transition-all">
@@ -42,14 +46,14 @@ const BookingCard = ({
 
       <div className="flex-1 min-w-0 flex flex-col gap-2 w-full">
         {/* Title + status badges */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h3 className="text-white font-bold text-lg uppercase truncate tracking-tight text-glow">
             {booking.Phim?.TenPhim || 'Thông tin vé'}
           </h3>
           <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${statusLabel.css}`}>
             {statusLabel.text}
           </span>
-          {refundStatusLabel && (
+          {refundStatusLabel && booking.TrangThai !== 'CHO_HOAN_TIEN' && (
             <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${refundStatusLabel.css}`}>
               {refundStatusLabel.text}
             </span>
@@ -77,6 +81,17 @@ const BookingCard = ({
             Mã phiếu: <span className="text-gray-300 font-mono select-all">{booking.MaPhieuDat}</span>
           </p>
         </div>
+
+        {refundExpired && (
+          <p className="text-[11px] text-amber-400/90 mt-1">
+            Đã quá hạn gửi yêu cầu hoàn tiền ({REFUND_CUTOFF_MINUTES} phút trước giờ chiếu).
+          </p>
+        )}
+        {booking.TrangThai === 'CHO_HOAN_TIEN' && (
+          <p className="text-[11px] text-amber-400/90 mt-1">
+            Mã QR soát vé tạm khóa trong lúc chờ quản trị viên duyệt hoàn tiền.
+          </p>
+        )}
       </div>
 
       {/* Action buttons */}
@@ -91,18 +106,21 @@ const BookingCard = ({
         {canCancel && (
           <button
             onClick={() => onCancelBooking(booking.MaPhieuDat)}
-            className="w-full sm:w-auto bg-rose-600 hover:bg-rose-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer whitespace-nowrap shadow-[0_0_15px_rgba(225,29,72,0.3)] animate-in fade-in duration-200"
+            className={`w-full sm:w-auto ${
+              isRejectedRefund
+                ? 'bg-amber-600 hover:bg-amber-700 shadow-[0_0_15px_rgba(217,119,6,0.3)]'
+                : 'bg-rose-600 hover:bg-rose-700 shadow-[0_0_15px_rgba(225,29,72,0.3)]'
+            } text-white font-bold px-5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer whitespace-nowrap animate-in fade-in duration-200`}
           >
-            <X size={14} /><span>Hủy vé &amp; Hoàn tiền</span>
-          </button>
-        )}
-
-        {canRequestRefund && (
-          <button
-            onClick={() => onRefundRequest(booking.MaPhieuDat)}
-            className="w-full sm:w-auto bg-amber-600 hover:bg-amber-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer whitespace-nowrap shadow-[0_0_15px_rgba(217,119,6,0.3)] animate-in fade-in duration-200"
-          >
-            <RotateCcw size={14} /><span>Yêu cầu hoàn tiền</span>
+            {isRejectedRefund ? (
+              <>
+                <RotateCcw size={14} /><span>Gửi lại yêu cầu hoàn tiền</span>
+              </>
+            ) : (
+              <>
+                <X size={14} /><span>Hủy vé &amp; Hoàn tiền</span>
+              </>
+            )}
           </button>
         )}
 

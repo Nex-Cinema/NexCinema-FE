@@ -1,10 +1,16 @@
 import { useEffect, useRef } from 'react';
-import { Check, Copy, RotateCcw, X } from 'lucide-react';
+import { Check, Copy, Lock, RotateCcw, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
 import { formatVND, formatDateTime } from '../../../utils/formatHelper';
 import { formatShowtimeTime, getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
 import { getBookingStatusLabel, getTransactionStatusLabel, getRefundStatusLabel } from '../../../utils/statusHelper';
+import {
+  REFUND_CUTOFF_MINUTES,
+  canRequestBookingRefund,
+  getLatestRefundForBooking,
+  isRefundWindowClosed,
+} from '../../../utils/refundLifecycleHelper';
 
 const BookingDetailModal = ({
   isOpen,
@@ -15,7 +21,6 @@ const BookingDetailModal = ({
   onClose,
   onCopyTicketId,
   onCancelBooking,
-  onRefundRequest,
 }) => {
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
@@ -50,13 +55,15 @@ const BookingDetailModal = ({
   const qrPayload = bookingDetail?.QRPayload;
 
   const detailShowtimeStart = bookingDetail ? getShowtimeStartFromBooking(bookingDetail) : null;
-  const detailIsFuture = detailShowtimeStart && detailShowtimeStart >= now;
-  const detailRefundReq = bookingDetail ? refundRequests.find(r => r.PhieuDatVe?.MaPhieuDat === bookingDetail.MaPhieuDat) : null;
-  const detailHasRefundRecord = !!detailRefundReq;
+  const detailRefundReq = bookingDetail
+    ? getLatestRefundForBooking(refundRequests, bookingDetail.MaPhieuDat)
+    : null;
+  const isRejectedRefund = detailRefundReq?.TrangThai === 'TU_CHOI';
+  const isPendingRefundBooking = bookingDetail?.TrangThai === 'CHO_HOAN_TIEN';
 
-  // After check-in, do not offer cancellation or refund controls
-  const detailCanCancel = !isCheckedIn && bookingDetail && bookingDetail.TrangThai === 'DA_THANH_TOAN' && detailIsFuture && !detailHasRefundRecord;
-  const detailCanRequestRefund = !isCheckedIn && bookingDetail && bookingDetail.TrangThai === 'DA_HUY' && detailIsFuture && !detailHasRefundRecord;
+  // Sau khi check-in, quá hạn 60 phút, hoặc đang có yêu cầu hoàn tiền mở/đã duyệt thì không cho gửi yêu cầu mới.
+  const detailCanCancel = canRequestBookingRefund(bookingDetail, detailRefundReq, detailShowtimeStart, now);
+  const detailRefundExpired = isRefundWindowClosed(bookingDetail, detailRefundReq, detailShowtimeStart, now);
 
   const tickets = bookingDetail?.ChiTietDatVes || [];
   const showtime = tickets[0]?.SuatChieu;
@@ -117,7 +124,7 @@ const BookingDetailModal = ({
               {/* Invoice & Single Booking QR */}
               <aside className="rounded-xl border border-neutral-200 p-4 flex flex-col gap-5">
                 {/* Booking QR Code - rendered only when backend provides QRPayload */}
-                {qrPayload && (
+                {qrPayload ? (
                   <div className="flex flex-col items-center rounded-xl bg-neutral-50 p-4 border border-neutral-200 text-center">
                     <QRCodeSVG
                       value={qrPayload}
@@ -144,7 +151,12 @@ const BookingDetailModal = ({
                       </div>
                     </div>
                   </div>
-                )}
+                ) : isPendingRefundBooking ? (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800">
+                    <Lock size={15} className="mt-0.5 shrink-0 text-amber-600" />
+                    <p>Mã QR tạm khóa trong lúc chờ quản trị viên duyệt yêu cầu hoàn tiền.</p>
+                  </div>
+                ) : null}
 
                 <div>
                   <h3 className="font-semibold">Thông tin hóa đơn</h3>
@@ -197,22 +209,46 @@ const BookingDetailModal = ({
                     <h4 className="font-semibold">Hoàn tiền</h4>
                     <p className="mt-1">{getRefundStatusLabel(detailRefundReq.TrangThai).text} · {formatVND(detailRefundReq.SoTienHoan)}</p>
                     <p className="mt-0.5 text-neutral-500 text-xs">{detailRefundReq.LyDo || 'Không có lý do'}</p>
+                    {isRejectedRefund && detailRefundReq.LyDoTuChoi && (
+                      <div className="mt-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                        <strong className="font-semibold">Lý do từ chối:</strong> {detailRefundReq.LyDoTuChoi}
+                      </div>
+                    )}
                   </div>
                 )}
               </aside>
             </div>
 
-            {(detailCanCancel || detailCanRequestRefund) && (
-              <footer className="mt-6 flex justify-end border-t border-neutral-200 pt-5">
+            {(detailCanCancel || detailRefundExpired || isCheckedIn) && (
+              <footer className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-neutral-200 pt-5">
                 {detailCanCancel && (
-                  <button type="button" onClick={() => onCancelBooking(bookingDetail.MaPhieuDat)} className="rounded-xl bg-red-700 px-5 py-3 text-sm font-semibold text-white hover:bg-red-800 transition-colors">
-                    <X size={15} className="mr-2 inline" />Hủy vé &amp; hoàn tiền
+                  <button
+                    type="button"
+                    onClick={() => onCancelBooking(bookingDetail.MaPhieuDat)}
+                    className={`rounded-xl px-5 py-3 text-sm font-semibold text-white transition-colors ${
+                      isRejectedRefund ? 'bg-amber-600 hover:bg-amber-700' : 'bg-red-700 hover:bg-red-800'
+                    }`}
+                  >
+                    {isRejectedRefund ? (
+                      <>
+                        <RotateCcw size={15} className="mr-2 inline" />Gửi lại yêu cầu hoàn tiền
+                      </>
+                    ) : (
+                      <>
+                        <X size={15} className="mr-2 inline" />Hủy vé &amp; hoàn tiền
+                      </>
+                    )}
                   </button>
                 )}
-                {detailCanRequestRefund && (
-                  <button type="button" onClick={() => onRefundRequest(bookingDetail.MaPhieuDat)} className="rounded-xl bg-amber-600 px-5 py-3 text-sm font-semibold text-white hover:bg-amber-700 transition-colors">
-                    <RotateCcw size={15} className="mr-2 inline" />Yêu cầu hoàn tiền
-                  </button>
+                {!detailCanCancel && detailRefundExpired && (
+                  <p className="text-xs font-medium text-amber-700">
+                    Đã quá hạn gửi yêu cầu hoàn tiền ({REFUND_CUTOFF_MINUTES} phút trước giờ chiếu).
+                  </p>
+                )}
+                {!detailCanCancel && isCheckedIn && bookingDetail?.TrangThai === 'DA_THANH_TOAN' && (
+                  <p className="text-xs font-medium text-neutral-500">
+                    Vé đã soát nên không thể gửi yêu cầu hoàn tiền.
+                  </p>
                 )}
               </footer>
             )}
