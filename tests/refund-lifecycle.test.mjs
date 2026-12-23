@@ -85,6 +85,35 @@ describe('refundLifecycleHelper', () => {
     assert.equal(isUpcomingBooking(booking, start, at1905Ict), false);
   });
 
+  it('parse đúng chuỗi TIME thuần và payload ChiTietDatVes[0].SuatChieu theo +07:00', () => {
+    const pureTimeBooking = {
+      Phim: {
+        NgayChieu: '2026-12-23',
+        GioChieu: '19:00:00',
+      },
+    };
+    const shortTimeBooking = {
+      Phim: {
+        NgayChieu: '2026-12-23',
+        GioChieu: '9:30',
+      },
+    };
+    const detailShapeBooking = {
+      ChiTietDatVes: [
+        {
+          SuatChieu: {
+            NgayChieu: '2026-12-23T00:00:00.000Z',
+            GioChieu: '19:30:00',
+          },
+        },
+      ],
+    };
+
+    assert.equal(getShowtimeStartFromBooking(pureTimeBooking)?.toISOString(), '2026-12-23T12:00:00.000Z');
+    assert.equal(getShowtimeStartFromBooking(shortTimeBooking)?.toISOString(), '2026-12-23T02:30:00.000Z');
+    assert.equal(getShowtimeStartFromBooking(detailShapeBooking)?.toISOString(), '2026-12-23T12:30:00.000Z');
+  });
+
   it('tie-breaker ổn định khi hai yêu cầu hoàn tiền trùng NgayTao', () => {
     const tied = [
       { MaHoanTien: 'r-01', TrangThai: 'TU_CHOI', NgayTao: '2026-12-23T09:00:00.000Z', NgayCapNhat: '2026-12-23T09:05:00.000Z', PhieuDatVe: { MaPhieuDat: 'b-tie' } },
