@@ -1,82 +1,175 @@
-import { X, AlertTriangle, HelpCircle } from "lucide-react";
-import { createPortal } from "react-dom";
+import { useId, useState } from 'react';
+import { AlertTriangle, Info, Loader2, X } from 'lucide-react';
+import BaseModal from './BaseModal';
+
+const VARIANT_CONFIG = {
+  danger: {
+    Icon: AlertTriangle,
+    iconWrap: 'bg-red-50 text-red-600 ring-1 ring-red-200',
+    ringClass: 'nex-confirm-ring--danger',
+    defaultSignalRing: true,
+    consequenceClass: 'border-red-200 bg-red-50 text-red-800',
+    confirmBtn: 'bg-red-700 hover:bg-red-800 text-white',
+  },
+  warning: {
+    Icon: AlertTriangle,
+    iconWrap: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
+    ringClass: 'nex-confirm-ring--warning',
+    defaultSignalRing: false,
+    consequenceClass: 'border-amber-200 bg-amber-50 text-amber-900',
+    confirmBtn: 'bg-amber-600 hover:bg-amber-700 text-white',
+  },
+  info: {
+    Icon: Info,
+    iconWrap: 'bg-blue-50 text-blue-600 ring-1 ring-blue-200',
+    ringClass: '',
+    defaultSignalRing: false,
+    consequenceClass: 'border-blue-200 bg-blue-50 text-blue-900',
+    confirmBtn: 'bg-neutral-900 hover:bg-neutral-800 text-white',
+  },
+};
+
+const ConfirmDialogContent = ({
+  title,
+  message,
+  consequence,
+  frictionLabel,
+  signalRing,
+  confirmText,
+  cancelText,
+  variant,
+  isLoading,
+  onConfirm,
+  onCancel,
+}) => {
+  const titleId = useId();
+  const [frictionChecked, setFrictionChecked] = useState(false);
+
+  const normalizedVariant = variant === 'danger' || variant === 'warning' ? variant : 'info';
+  const config = VARIANT_CONFIG[normalizedVariant];
+  const { Icon } = config;
+  const showRing = signalRing ?? config.defaultSignalRing;
+  const isConfirmDisabled = isLoading || (Boolean(frictionLabel) && !frictionChecked);
+
+  return (
+    <BaseModal
+      isOpen
+      onClose={onCancel}
+      size="sm"
+      hideHeader
+      disableClose={isLoading}
+      ariaLabelledBy={titleId}
+      bodyClassName="relative p-6"
+      layerClassName="z-[160]"
+    >
+      <button
+        type="button"
+        onClick={onCancel}
+        disabled={isLoading}
+        aria-label="Đóng"
+        title="Đóng"
+        className="absolute right-4 top-4 inline-grid size-8 place-items-center rounded-lg text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <X size={18} />
+      </button>
+
+      <div className="flex flex-col items-start text-left">
+        <span
+          className={`mb-4 inline-grid size-11 place-items-center rounded-xl ${config.iconWrap} ${
+            showRing && config.ringClass ? config.ringClass : ''
+          }`.trim()}
+          aria-hidden="true"
+        >
+          <Icon size={21} strokeWidth={1.9} />
+        </span>
+
+        <h2
+          id={titleId}
+          className="pr-8 text-lg font-bold leading-snug tracking-tight text-neutral-950"
+        >
+          {title}
+        </h2>
+
+        {message && (
+          <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+            {message}
+          </p>
+        )}
+
+        {consequence && (
+          <div className={`mt-4 w-full rounded-xl border px-3.5 py-2.5 text-xs font-medium leading-relaxed ${config.consequenceClass}`}>
+            {consequence}
+          </div>
+        )}
+
+        {frictionLabel && (
+          <label className="mt-4 flex w-full cursor-pointer items-start gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-3 text-xs font-medium leading-relaxed text-neutral-800 select-none hover:border-neutral-300">
+            <input
+              type="checkbox"
+              checked={frictionChecked}
+              onChange={(event) => setFrictionChecked(event.target.checked)}
+              disabled={isLoading}
+              className="mt-0.5 size-4 shrink-0 accent-red-700"
+            />
+            <span>{frictionLabel}</span>
+          </label>
+        )}
+
+        <div className="mt-6 flex w-full flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isLoading}
+            className="inline-flex min-h-10 items-center justify-center rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {cancelText}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isConfirmDisabled}
+            className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${config.confirmBtn}`}
+          >
+            {isLoading && <Loader2 size={15} className="animate-spin" />}
+            {isLoading ? 'Đang xử lý…' : confirmText}
+          </button>
+        </div>
+      </div>
+    </BaseModal>
+  );
+};
 
 const ConfirmDialog = ({
   isOpen,
   title,
   message,
-  confirmText = "Xác nhận",
-  cancelText = "Hủy bỏ",
-  variant = "default", // default, danger, warning
+  consequence,
+  frictionLabel,
+  signalRing,
+  confirmText = 'Xác nhận',
+  cancelText = 'Quay lại',
+  variant = 'info',
   isLoading = false,
   onConfirm,
   onCancel,
 }) => {
   if (!isOpen) return null;
 
-  // Variant color definitions
-  let iconColor = "text-purple-400 bg-purple-500/10 border-purple-500/20";
-  let confirmBtnColor = "bg-purple-600 hover:bg-purple-500 text-white";
-  if (variant === "danger") {
-    iconColor = "text-red-400 bg-red-500/10 border-red-500/20";
-    confirmBtnColor = "bg-red-600 hover:bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.2)]";
-  } else if (variant === "warning") {
-    iconColor = "text-amber-400 bg-amber-500/10 border-amber-500/20";
-    confirmBtnColor = "bg-[#FFB000] hover:bg-[#FFB000]/80 text-slate-950 font-bold shadow-[0_0_15px_rgba(255,176,0,0.2)]";
-  }
-
-  const dialogContent = (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm animate-in fade-in duration-200" role="dialog" aria-modal="true">
-      <div className="relative z-[10000] max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/[0.08] bg-[#131A2A] p-6 shadow-2xl animate-in zoom-in-95 duration-200 sm:p-8">
-        <button
-          onClick={onCancel}
-          disabled={isLoading}
-          className="absolute top-6 right-6 text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-        >
-          <X size={20} />
-        </button>
-
-        <div className="flex flex-col items-center text-center mt-2">
-          <div className={`p-4 rounded-full border mb-4 ${iconColor}`}>
-            {variant === "danger" || variant === "warning" ? (
-              <AlertTriangle size={28} />
-            ) : (
-              <HelpCircle size={28} />
-            )}
-          </div>
-
-          <h2 className="text-lg font-black uppercase tracking-widest text-white mb-2">
-            {title}
-          </h2>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            {message}
-          </p>
-
-          <div className="flex gap-3 w-full mt-7">
-            <button
-              onClick={onCancel}
-              disabled={isLoading}
-              className="flex-1 py-2.5 rounded-full font-bold text-xs text-slate-400 hover:bg-white/5 hover:text-white transition-all border border-white/10 cursor-pointer disabled:opacity-50"
-            >
-              {cancelText}
-            </button>
-            <button
-              onClick={onConfirm}
-              disabled={isLoading}
-              className={`flex-1 py-2.5 rounded-full font-bold text-xs uppercase tracking-wider transition-all cursor-pointer disabled:opacity-50 flex justify-center items-center gap-1.5 ${confirmBtnColor}`}
-            >
-              {isLoading && (
-                <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
-              )}
-              {confirmText}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+  return (
+    <ConfirmDialogContent
+      title={title}
+      message={message}
+      consequence={consequence}
+      frictionLabel={frictionLabel}
+      signalRing={signalRing}
+      confirmText={confirmText}
+      cancelText={cancelText}
+      variant={variant}
+      isLoading={isLoading}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
   );
-
-  return createPortal(dialogContent, document.body);
 };
 
 export default ConfirmDialog;
