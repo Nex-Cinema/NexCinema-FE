@@ -25,7 +25,7 @@ const TransactionRefundModalContent = ({
       disableClose={isSubmitting}
       footer={(
         <>
-          <span className="admin-modal-footer-note text-[11px] text-neutral-500">Hệ thống không tự chuyển tiền qua ngân hàng</span>
+          <span className="admin-modal-footer-note">Hệ thống không tự chuyển tiền qua ngân hàng</span>
           <div>
             <AdminButton
               type="button"

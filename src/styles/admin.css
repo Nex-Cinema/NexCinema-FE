@@ -416,17 +416,6 @@
 .admin-button--ghost { background: transparent; color: var(--admin-text-secondary); }
 .admin-button--ghost:hover:not(:disabled) { background: var(--admin-surface-soft); color: var(--admin-text); }
 
-.admin-confirm-layer { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; font-family: 'Be Vietnam Pro', sans-serif; }
-.admin-confirm-backdrop { position: absolute; inset: 0; border: 0; background: rgb(23 23 23 / 48%); }
-.admin-confirm-panel { position: relative; width: min(100%, 420px); border: 1px solid #dedede; border-radius: 12px; background: #fff; padding: 24px; box-shadow: 0 20px 50px rgb(23 23 23 / 18%); color: #171717; }
-.admin-confirm-close { position: absolute; top: 16px; right: 16px; padding: 6px; border-radius: 4px; color: #737373; }
-.admin-confirm-close:hover { background: #f2f2f2; color: #171717; }
-.admin-confirm-icon { display: grid; width: 42px; height: 42px; place-items: center; margin-bottom: 16px; border-radius: 8px; }
-.admin-confirm-icon--danger { background: #fff0f0; color: #c91920; }
-.admin-confirm-icon--warning { background: #fff7e8; color: #a35b06; }
-.admin-confirm-panel h2 { padding-right: 32px; font-size: 18px; line-height: 26px; font-weight: 600; }
-.admin-confirm-panel p { margin-top: 8px; color: #525252; font-size: 13px; line-height: 21px; }
-.admin-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 
 .admin-form-field { display: flex; flex-direction: column; gap: 7px; }
 .admin-form-field > label { color: var(--admin-text); font-size: 13px; font-weight: 500; }

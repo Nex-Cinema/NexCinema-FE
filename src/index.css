@@ -380,19 +380,6 @@
   }
 
   @media (max-width: 767px) {
-    .nex-modal-layer.admin-modal-layer {
-      padding: 0;
-    }
-
-    .nex-modal-layer.admin-modal-layer .nex-modal-panel,
-    .nex-modal-layer.admin-modal-layer .nex-modal-panel[data-size='wide'] {
-      max-width: none;
-      max-height: 100dvh;
-      min-height: 100dvh;
-      border: 0;
-      border-radius: 0;
-    }
-
     .nex-modal-layer.admin-modal-layer .nex-modal-header {
       min-height: 68px;
       padding: 14px 16px;
