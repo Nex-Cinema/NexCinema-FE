@@ -1,20 +1,8 @@
 import { toast } from "react-hot-toast";
+import { extractApiErrorMessage } from "./paymentFlowHelper";
 
 export const getErrorMessage = (error, fallback = "Thao tác thất bại.") => {
-  if (!error) return fallback;
-
-  if (error.response?.data) {
-    const data = error.response.data;
-    if (data.message) return data.message;
-    if (data.error) return data.error;
-    if (Array.isArray(data.errors) && data.errors.length > 0 && data.errors[0].message) {
-      return data.errors[0].message;
-    }
-  }
-
-  if (error.message) return error.message;
-
-  return fallback;
+  return extractApiErrorMessage(error, fallback);
 };
 
 export const showSuccess = (message) => {
