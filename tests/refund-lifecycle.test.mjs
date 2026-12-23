@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  REFUND_CUTOFF_MINUTES,
+  canRequestBookingRefund,
+  getLatestRefundForBooking,
+  isRefundWindowClosed,
+  isUpcomingBooking,
+} from '../src/utils/refundLifecycleHelper.js';
+
+describe('refundLifecycleHelper', () => {
+  const now = new Date('2026-12-23T10:00:00.000Z');
+  const in30Min = new Date('2026-12-23T10:30:00.000Z');
+  const in60Min = new Date('2026-12-23T11:00:00.000Z');
+  const in2Hours = new Date('2026-12-23T12:00:00.000Z');
+  const past1Hour = new Date('2026-12-23T09:00:00.000Z');
+
+  it('giữ vé sắp chiếu DA_THANH_TOAN và CHO_HOAN_TIEN ở tab Vé sắp xem', () => {
+    assert.equal(isUpcomingBooking({ TrangThai: 'DA_THANH_TOAN' }, in2Hours, now), true);
+    assert.equal(isUpcomingBooking({ TrangThai: 'CHO_HOAN_TIEN' }, in2Hours, now), true);
+    assert.equal(isUpcomingBooking({ TrangThai: 'DA_HUY' }, in2Hours, now), false);
+    assert.equal(isUpcomingBooking({ TrangThai: 'HET_HAN' }, in2Hours, now), false);
+    assert.equal(isUpcomingBooking({ TrangThai: 'DA_THANH_TOAN' }, past1Hour, now), false);
+    assert.equal(isUpcomingBooking({ TrangThai: 'CHO_HOAN_TIEN' }, past1Hour, now), false);
+  });
+
+  it('ưu tiên bản ghi CHO_XU_LY/DA_HOAN, nếu không có thì lấy bản mới nhất theo NgayTao', () => {
+    const refunds = [
+      { MaHoanTien: 'r1', TrangThai: 'TU_CHOI', NgayTao: '2026-12-23T08:00:00.000Z', PhieuDatVe: { MaPhieuDat: 'b1' } },
+      { MaHoanTien: 'r2', TrangThai: 'TU_CHOI', NgayTao: '2026-12-23T09:30:00.000Z', PhieuDatVe: { MaPhieuDat: 'b1' } },
+      { MaHoanTien: 'r3', TrangThai: 'CHO_XU_LY', NgayTao: '2026-12-23T09:00:00.000Z', PhieuDatVe: { MaPhieuDat: 'b1' } },
+      { MaHoanTien: 'r4', TrangThai: 'TU_CHOI', NgayTao: '2026-12-23T09:45:00.000Z', PhieuDatVe: { MaPhieuDat: 'b2' } },
+      { MaHoanTien: 'r5', TrangThai: 'TU_CHOI', NgayTao: '2026-12-23T08:15:00.000Z', PhieuDatVe: { MaPhieuDat: 'b2' } },
+    ];
+
+    assert.equal(getLatestRefundForBooking(refunds, 'b1')?.MaHoanTien, 'r3');
+    assert.equal(getLatestRefundForBooking(refunds, 'b2')?.MaHoanTien, 'r4');
+    assert.equal(getLatestRefundForBooking(refunds, 'missing'), null);
+  });
+
+  it('kiểm tra đúng điều kiện >= 60 phút, chưa check-in và cho phép gửi lại sau TU_CHOI', () => {
+    assert.equal(REFUND_CUTOFF_MINUTES, 60);
+
+    const paid = { TrangThai: 'DA_THANH_TOAN', DaCheckIn: false };
+    assert.equal(canRequestBookingRefund(paid, null, in60Min, now), true);
+    assert.equal(canRequestBookingRefund(paid, null, in2Hours, now), true);
+    assert.equal(canRequestBookingRefund(paid, null, in30Min, now), false);
+
+    // Cho phép gửi lại khi yêu cầu trước bị TU_CHOI
+    assert.equal(canRequestBookingRefund(paid, { TrangThai: 'TU_CHOI' }, in2Hours, now), true);
+
+    // Chặn khi đang CHO_XU_LY hoặc đã DA_HOAN
+    assert.equal(canRequestBookingRefund(paid, { TrangThai: 'CHO_XU_LY' }, in2Hours, now), false);
+    assert.equal(canRequestBookingRefund(paid, { TrangThai: 'DA_HOAN' }, in2Hours, now), false);
+
+    // Chặn khi đã soát vé (DaCheckIn = true)
+    assert.equal(canRequestBookingRefund({ TrangThai: 'DA_THANH_TOAN', DaCheckIn: true }, null, in2Hours, now), false);
+
+    // Không cho yêu cầu hoàn tiền trên DA_HUY hoặc CHO_HOAN_TIEN
+    assert.equal(canRequestBookingRefund({ TrangThai: 'DA_HUY', DaCheckIn: false }, null, in2Hours, now), false);
+    assert.equal(canRequestBookingRefund({ TrangThai: 'CHO_HOAN_TIEN', DaCheckIn: false }, null, in2Hours, now), false);
+  });
+
+  it('nhận diện chính xác vé sắp chiếu đã quá hạn hủy (< 60 phút)', () => {
+    const paid = { TrangThai: 'DA_THANH_TOAN', DaCheckIn: false };
+    assert.equal(isRefundWindowClosed(paid, null, in30Min, now), true);
+    assert.equal(isRefundWindowClosed(paid, null, in60Min, now), false);
+    assert.equal(isRefundWindowClosed(paid, null, past1Hour, now), false);
+    assert.equal(isRefundWindowClosed(paid, { TrangThai: 'CHO_XU_LY' }, in30Min, now), false);
+    assert.equal(isRefundWindowClosed({ TrangThai: 'DA_THANH_TOAN', DaCheckIn: true }, null, in30Min, now), false);
+  });
+});

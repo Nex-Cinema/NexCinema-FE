@@ -10,6 +10,8 @@ export const getBookingStatusLabel = (status) => {
       return { text: 'Chờ thanh toán', css: 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/20' };
     case 'DA_THANH_TOAN':
       return { text: 'Đã thanh toán', css: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' };
+    case 'CHO_HOAN_TIEN':
+      return { text: 'Chờ duyệt hoàn tiền', css: 'bg-amber-500/10 text-amber-400 border border-amber-500/20' };
     case 'DA_HUY':
       return { text: 'Đã hủy', css: 'bg-gray-500/10 text-gray-400 border border-gray-500/20' };
     case 'HET_HAN':
