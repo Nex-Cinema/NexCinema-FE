@@ -3,6 +3,7 @@ import StatusBadge from '../../../components/Admin/Common/StatusBadge';
 import AdminToolbar from '../../../components/Admin/Common/AdminToolbar';
 import AdminPagination from '../../../components/Admin/Common/AdminPagination';
 import AdminFilterSelect from '../../../components/Admin/Common/AdminFilterSelect';
+import { formatVietnamDate, formatVietnamDateTime } from '../../../utils/adminTransactionHelper';
 import { formatPrice } from './formatPrice';
 import { AlertTriangle, Eye, Check, X } from 'lucide-react';
 import Modal from '../../../components/Admin/Common/Modal';
@@ -61,19 +62,19 @@ export default function RefundRequestsTab({ activeTab }) {
     {
       header: 'Ngày yêu cầu',
       render: (r) => {
-        if (!r.NgayTao) return <span className="text-xs text-slate-500 font-mono">--</span>;
-        const iso = new Date(r.NgayTao).toISOString();
+        const formatted = formatVietnamDateTime(r.NgayTao);
+        if (!formatted) return <span className="text-xs text-slate-500 font-mono">--</span>;
         return (
           <div className="flex flex-col text-[11px] text-slate-500 font-mono leading-tight">
-            <span>{iso.slice(0, 10)}</span>
-            <span className="text-[10px] text-slate-400">{iso.slice(11, 16)}</span>
+            <span>{formatted.slice(0, 10)}</span>
+            <span className="text-[10px] text-slate-400">{formatted.slice(11, 16)}</span>
           </div>
         );
       }
     },
     {
       header: 'Ngày xử lý',
-      render: (r) => <span className="text-xs text-slate-500 font-mono">{r.NgayHoanTien ? new Date(r.NgayHoanTien).toISOString().replace('T', ' ').substring(0, 10) : '--'}</span>
+      render: (r) => <span className="text-xs text-slate-500 font-mono">{formatVietnamDate(r.NgayHoanTien) || '--'}</span>
     },
     {
       header: 'Thao tác',

@@ -3,7 +3,7 @@ import adminService from '../../../services/adminService';
 import { getErrorMessage, showSuccess, showError, showInfo, showWarning } from '../../../utils/toastHelper';
 import { useClientPagination } from '../../../hooks/useClientPagination';
 import { normalizePaymentMethod } from '../../../utils/paymentMethodHelper';
-import { getReconcileFeedback } from './adminTransactionHelper';
+import { getReconcileFeedback } from '../../../utils/adminTransactionHelper';
 
 export default function useBookingTransactions() {
   const [transactions, setTransactions] = useState([]);
@@ -12,6 +12,9 @@ export default function useBookingTransactions() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [reconcilingId, setReconcilingId] = useState(null);
   const submitting = useRef(false);
+  const reconcilingRef = useRef(false);
+  const cancelingRef = useRef(false);
+  const requestVersionRef = useRef(0);
 
   // Direct transaction refund states
   const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
@@ -23,22 +26,28 @@ export default function useBookingTransactions() {
   const [isCanceling, setIsCanceling] = useState(false);
 
   const loadTransactions = async () => {
+    const version = ++requestVersionRef.current;
     setLoading(true);
     setLoadError('');
     try {
       const data = await adminService.getTransactions();
+      if (version !== requestVersionRef.current) return;
       setTransactions(data);
     } catch (error) {
+      if (version !== requestVersionRef.current) return;
       console.error('Failed to load transactions:', error);
       setLoadError('Không thể tải giao dịch. Vui lòng thử lại.');
     } finally {
-      setLoading(false);
+      if (version === requestVersionRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     const timeoutId = window.setTimeout(loadTransactions, 0);
-    return () => window.clearTimeout(timeoutId);
+    return () => {
+      window.clearTimeout(timeoutId);
+      requestVersionRef.current += 1;
+    };
   }, []);
 
   const handleOpenRefund = (tx) => {
@@ -66,7 +75,8 @@ export default function useBookingTransactions() {
   };
 
   const handleReconcile = async (tx) => {
-    if (!tx?.MaGiaoDich || reconcilingId) return;
+    if (!tx?.MaGiaoDich || reconcilingRef.current || reconcilingId) return;
+    reconcilingRef.current = true;
     setReconcilingId(tx.MaGiaoDich);
     try {
       const result = await adminService.reconcileTransaction(tx.MaGiaoDich);
@@ -79,20 +89,23 @@ export default function useBookingTransactions() {
       console.error('Failed to reconcile transaction:', error);
       showError(getErrorMessage(error, 'Không thể đối soát giao dịch với cổng thanh toán.'));
     } finally {
+      reconcilingRef.current = false;
       setReconcilingId(null);
     }
   };
 
   const handleOpenCancelPending = (tx) => {
+    if (reconcilingRef.current || cancelingRef.current) return;
     setCancelTarget(tx);
   };
 
   const handleCloseCancelPending = () => {
-    if (!isCanceling) setCancelTarget(null);
+    if (!cancelingRef.current && !isCanceling) setCancelTarget(null);
   };
 
   const handleConfirmCancelPending = async () => {
-    if (!cancelTarget?.MaPhieuDatVe || isCanceling) return;
+    if (!cancelTarget?.MaPhieuDatVe || cancelingRef.current || isCanceling) return;
+    cancelingRef.current = true;
     setIsCanceling(true);
     try {
       await adminService.cancelPendingBooking(cancelTarget.MaPhieuDatVe);
@@ -103,6 +116,7 @@ export default function useBookingTransactions() {
       console.error('Failed to cancel pending booking:', error);
       showError(getErrorMessage(error, 'Không thể hủy phiếu đặt vé chờ thanh toán.'));
     } finally {
+      cancelingRef.current = false;
       setIsCanceling(false);
     }
   };

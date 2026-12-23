@@ -1,6 +1,6 @@
 import axiosClient from '../../api/axiosClient';
 import { fetchAllPages } from './pagination';
-import { mapBookingsToTransactions } from '../../pages/Admin/Transactions/adminTransactionHelper';
+import { mapBookingsToTransactions } from '../../utils/adminTransactionHelper';
 
 const getBookings = () => fetchAllPages(
   (params) => axiosClient.get('/admin/giao-dich/phieu-dat', { params }),
@@ -13,8 +13,12 @@ const transactionService = {
   },
 
   refundTransaction: async (maGiaoDich, reason, amount) => {
+    const parsedAmount = Number(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      throw new Error('Số tiền hoàn không hợp lệ.');
+    }
     await axiosClient.post(`/admin/giao-dich/${maGiaoDich}/hoan-tien`, {
-      SoTienHoan: Number(amount),
+      SoTienHoan: parsedAmount,
       LyDo: reason,
     });
     return { success: true };

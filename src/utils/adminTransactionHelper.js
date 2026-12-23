@@ -1,24 +1,46 @@
-import { normalizePaymentMethod } from '../../../utils/paymentMethodHelper.js';
+import { normalizePaymentMethod } from './paymentMethodHelper.js';
 
 const ONLINE_METHODS = new Set(['PAYOS', 'VNPAY']);
 
-const formatTimestamp = (value) => {
+const VN_DATETIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+export const formatVietnamDateTime = (value) => {
   if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().replace('T', ' ').substring(0, 19);
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = Object.fromEntries(
+    VN_DATETIME_FORMATTER.formatToParts(date).map((part) => [part.type, part.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+};
+
+export const formatVietnamDate = (value) => {
+  const full = formatVietnamDateTime(value);
+  return full ? full.slice(0, 10) : '';
 };
 
 const mapTransactionDisplayStatus = (rawStatus) => {
   if (rawStatus === 'CHO_XU_LY') return 'Pending';
+  if (rawStatus === 'THANH_CONG') return 'Success';
   if (rawStatus === 'THAT_BAI') return 'Failed';
   if (rawStatus === 'DA_HOAN_TIEN') return 'Refunded';
-  return 'Success';
+  return 'Unknown';
 };
 
 const mapBookingFallbackStatus = (bookingStatus) => {
   if (bookingStatus === 'CHO_THANH_TOAN') return 'Pending';
+  if (bookingStatus === 'DA_THANH_TOAN' || bookingStatus === 'CHO_HOAN_TIEN') return 'Success';
   if (bookingStatus === 'DA_HUY' || bookingStatus === 'HET_HAN') return 'Failed';
-  return 'Success';
+  return 'Unknown';
 };
 
 /**
@@ -47,7 +69,10 @@ export const mapBookingsToTransactions = (items) => {
           RawTrangThai: gd.TrangThai,
           TrangThai: mapTransactionDisplayStatus(gd.TrangThai),
           TrangThaiPhieuDat: p.TrangThai,
-          NgayGiaoDich: formatTimestamp(gd.NgayGiaoDich),
+          NgayGiaoDich: formatVietnamDateTime(gd.NgayGiaoDich),
+          KhaDung: gd.KhaDung ?? p.KhaDung ?? true,
+          NgayTao: formatVietnamDateTime(gd.NgayTao ?? p.NgayTao),
+          NgayCapNhat: formatVietnamDateTime(gd.NgayCapNhat ?? p.NgayCapNhat),
           KhachHang: customerName,
           Phim: movieName,
           Ghe: seatsList,
@@ -68,7 +93,10 @@ export const mapBookingsToTransactions = (items) => {
       RawTrangThai: null,
       TrangThai: mapBookingFallbackStatus(p.TrangThai),
       TrangThaiPhieuDat: p.TrangThai,
-      NgayGiaoDich: formatTimestamp(p.NgayTao),
+      NgayGiaoDich: formatVietnamDateTime(p.NgayTao),
+      KhaDung: p.KhaDung ?? true,
+      NgayTao: formatVietnamDateTime(p.NgayTao),
+      NgayCapNhat: formatVietnamDateTime(p.NgayCapNhat),
       KhachHang: customerName,
       Phim: movieName,
       Ghe: seatsList,
@@ -91,11 +119,11 @@ export const canReconcileTransaction = (tx) => {
 };
 
 /**
- * Chỉ cho ghi nhận hoàn tiền trực tiếp trên giao dịch thật đã thành công.
+ * Chỉ cho ghi nhận hoàn tiền trực tiếp trên giao dịch thật đã THANH_CONG.
  */
 export const canRefundTransaction = (tx) => {
   if (!tx || tx.IsBookingFallback) return false;
-  return tx.TrangThai === 'Success';
+  return tx.RawTrangThai === 'THANH_CONG';
 };
 
 /**

@@ -11,7 +11,7 @@ import {
   canCancelPendingBooking,
   canReconcileTransaction,
   canRefundTransaction,
-} from './adminTransactionHelper';
+} from '../../../utils/adminTransactionHelper';
 import useBookingTransactions from './useBookingTransactions';
 import TransactionRefundModal from './TransactionRefundModal';
 
@@ -117,6 +117,7 @@ export default function BookingTransactionsTab() {
         const showRefund = canRefundTransaction(t);
         const showCancelPending = canCancelPendingBooking(t);
         const isReconciling = reconcilingId === t.MaGiaoDich;
+        const isBusy = Boolean(reconcilingId) || isCanceling;
 
         if (!showReconcile && !showRefund && !showCancelPending) {
           return <span className="text-xs text-slate-600 font-semibold px-2 py-1 select-none">--</span>;
@@ -127,7 +128,7 @@ export default function BookingTransactionsTab() {
             {showReconcile && (
               <button
                 type="button"
-                disabled={Boolean(reconcilingId)}
+                disabled={isBusy}
                 onClick={() => handleReconcile(t)}
                 className="px-2.5 py-1.5 bg-blue-500/10 hover:bg-blue-500 text-blue-400 hover:text-white rounded-xl transition-all cursor-pointer flex items-center gap-1.5 border border-blue-500/20 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                 title="Đối soát trạng thái với cổng thanh toán"
@@ -139,8 +140,9 @@ export default function BookingTransactionsTab() {
             {showRefund && (
               <button
                 type="button"
+                disabled={isBusy}
                 onClick={() => handleOpenRefund(t)}
-                className="px-2.5 py-1.5 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white rounded-xl transition-all cursor-pointer flex items-center gap-1.5 border border-red-500/20 text-xs font-bold"
+                className="px-2.5 py-1.5 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white rounded-xl transition-all cursor-pointer flex items-center gap-1.5 border border-red-500/20 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                 title="Ghi nhận hoàn tiền trực tiếp & hủy vé"
               >
                 <RotateCcw size={13} />
@@ -150,8 +152,9 @@ export default function BookingTransactionsTab() {
             {showCancelPending && (
               <button
                 type="button"
+                disabled={isBusy}
                 onClick={() => handleOpenCancelPending(t)}
-                className="px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500 text-amber-500 hover:text-white rounded-xl transition-all cursor-pointer flex items-center gap-1.5 border border-amber-500/20 text-xs font-bold"
+                className="px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500 text-amber-500 hover:text-white rounded-xl transition-all cursor-pointer flex items-center gap-1.5 border border-amber-500/20 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                 title="Hủy phiếu đặt đang chờ thanh toán & giải phóng ghế"
               >
                 <XCircle size={13} />
