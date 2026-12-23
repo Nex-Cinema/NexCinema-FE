@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 
 import { getPayOSPaymentStatus } from '../../api/paymentApi';
 import { formatVND } from '../../utils/formatHelper';
-import { classifyPaymentStatus, getRemainingSeconds } from '../../utils/paymentFlowHelper';
+import { classifyPaymentStatus, getRemainingSeconds, normalizeTimestampMs } from '../../utils/paymentFlowHelper';
 
 const isImageUrl = (value) => typeof value === 'string' && /^(https?:\/\/|data:image\/)/.test(value);
 const isBase64Image = (value) => typeof value === 'string' && value.length > 100 && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
@@ -22,68 +22,110 @@ const PayOSModal = ({
   amount,
   expiresAt,
   onSuccess,
+  onPaymentConfirmed,
   onLatePaymentExit,
   onCancel,
   onTimeout,
 }) => {
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
+  const hasValidExpiresAt = normalizeTimestampMs(expiresAt) !== null;
   const [timeLeft, setTimeLeft] = useState(() => getRemainingSeconds(expiresAt));
   const [modalState, setModalState] = useState(() => (qrCode || checkoutUrl ? 'pending' : 'loading'));
   const mountedRef = useRef(true);
   const timeoutHandledRef = useRef(false);
+  const terminalRef = useRef(false);
+  const pendingTimersRef = useRef([]);
+  const onSuccessRef = useRef(onSuccess);
+  const onPaymentConfirmedRef = useRef(onPaymentConfirmed);
   const onLatePaymentExitRef = useRef(onLatePaymentExit);
+  const onTimeoutRef = useRef(onTimeout);
+  const onCloseRef = useRef(onClose);
+  const onCancelRef = useRef(onCancel);
 
+  useEffect(() => { onSuccessRef.current = onSuccess; }, [onSuccess]);
+  useEffect(() => { onPaymentConfirmedRef.current = onPaymentConfirmed; }, [onPaymentConfirmed]);
   useEffect(() => { onLatePaymentExitRef.current = onLatePaymentExit; }, [onLatePaymentExit]);
-  useEffect(() => () => { mountedRef.current = false; }, []);
+  useEffect(() => { onTimeoutRef.current = onTimeout; }, [onTimeout]);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  useEffect(() => { onCancelRef.current = onCancel; }, [onCancel]);
+
+  useEffect(() => () => {
+    mountedRef.current = false;
+    pendingTimersRef.current.forEach((id) => window.clearTimeout(id));
+    pendingTimersRef.current = [];
+  }, []);
+
+  const scheduleTimeout = useCallback((fn, delayMs) => {
+    const id = window.setTimeout(() => {
+      pendingTimersRef.current = pendingTimersRef.current.filter((item) => item !== id);
+      if (mountedRef.current) fn();
+    }, delayMs);
+    pendingTimersRef.current.push(id);
+    return id;
+  }, []);
 
   const handleTimeout = useCallback(() => {
-    if (timeoutHandledRef.current) return;
+    if (timeoutHandledRef.current || terminalRef.current) return;
     timeoutHandledRef.current = true;
+    terminalRef.current = true;
     setModalState('failed');
-    toast.error('Giao dịch thanh toán đã hết hạn.');
-    window.setTimeout(() => onTimeout?.(), 1200);
-  }, [onTimeout]);
+    toast.error('Giao dịch thanh toán đã hết hạn giữ ghế.');
+    scheduleTimeout(() => onTimeoutRef.current?.(), 1200);
+  }, [scheduleTimeout]);
 
   useEffect(() => {
     if (!isOpen || modalState !== 'pending') return undefined;
     const timer = window.setInterval(() => {
-      if (expiresAt) {
+      if (hasValidExpiresAt) {
         const next = getRemainingSeconds(expiresAt);
         setTimeLeft(next);
-        if (next === 0) handleTimeout();
+        if (next === 0) {
+          window.clearInterval(timer);
+          handleTimeout();
+        }
         return;
       }
 
       setTimeLeft((current) => {
         const next = Math.max(0, current - 1);
-        if (next === 0) window.setTimeout(handleTimeout, 0);
+        if (next === 0) {
+          window.clearInterval(timer);
+          scheduleTimeout(handleTimeout, 0);
+        }
         return next;
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [expiresAt, handleTimeout, isOpen, modalState]);
+  }, [expiresAt, hasValidExpiresAt, handleTimeout, isOpen, modalState, scheduleTimeout]);
 
   useEffect(() => {
     if (!isOpen || !maGiaoDich || modalState !== 'pending') return undefined;
+    let cancelled = false;
     let pollTimer;
 
     const checkStatus = async () => {
+      if (cancelled || terminalRef.current) return;
       try {
         const response = await getPayOSPaymentStatus(maGiaoDich);
-        if (!mountedRef.current) return;
+        if (cancelled || !mountedRef.current || terminalRef.current) return;
         const outcome = classifyPaymentStatus(response);
 
         if (outcome === 'success') {
+          terminalRef.current = true;
           window.clearInterval(pollTimer);
+          // Dừng hold timer ngay trước delay 1s để tránh hủy ghế trên đơn đã thanh toán.
+          onPaymentConfirmedRef.current?.();
           setModalState('success');
           toast.success('Thanh toán thành công!');
-          window.setTimeout(() => mountedRef.current && onSuccess?.(response), 1000);
+          scheduleTimeout(() => onSuccessRef.current?.(response), 1000);
         } else if (outcome === 'late_payment') {
+          terminalRef.current = true;
           window.clearInterval(pollTimer);
           onLatePaymentExitRef.current?.();
           setModalState('late_payment');
         } else if (outcome === 'failed') {
+          terminalRef.current = true;
           window.clearInterval(pollTimer);
           setModalState('failed');
           toast.error('Giao dịch đã bị hủy hoặc thất bại.');
@@ -95,12 +137,15 @@ const PayOSModal = ({
 
     checkStatus();
     pollTimer = window.setInterval(checkStatus, 3000);
-    return () => window.clearInterval(pollTimer);
-  }, [isOpen, maGiaoDich, modalState, onSuccess]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(pollTimer);
+    };
+  }, [isOpen, maGiaoDich, modalState, scheduleTimeout]);
 
   if (!isOpen) return null;
 
-  const closeModal = () => (onClose || onCancel)?.();
+  const closeModal = () => (onCloseRef.current || onCancelRef.current)?.();
   const canClose = modalState === 'pending' || modalState === 'failed' || modalState === 'late_payment';
   const minutes = Math.floor(timeLeft / 60).toString().padStart(2, '0');
   const seconds = (timeLeft % 60).toString().padStart(2, '0');

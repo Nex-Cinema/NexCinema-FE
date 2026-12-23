@@ -48,7 +48,7 @@ export const isPaymentTtlSufficient = (timeLeftSeconds) => {
  *
  * @returns {'success' | 'late_payment' | 'failed' | 'pending'}
  */
-export const classifyPaymentStatus = (payload) => {
+export const classifyPaymentStatus = (payload, { requireBookingStatus = false } = {}) => {
   const txStatus = payload?.trangThaiGiaoDich
     ?? payload?.status
     ?? payload?.data?.trangThaiGiaoDich
@@ -59,6 +59,9 @@ export const classifyPaymentStatus = (payload) => {
     ?? payload?.data?.bookingStatus;
 
   if (SUCCESS_TX_STATUSES.has(txStatus)) {
+    if (requireBookingStatus && !bookingStatus) {
+      return 'pending';
+    }
     if (bookingStatus && bookingStatus !== 'DA_THANH_TOAN') {
       return 'late_payment';
     }

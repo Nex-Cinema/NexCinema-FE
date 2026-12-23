@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, Check, ChevronLeft, Clock3, CreditCard, Landmark, LockKeyhole, ShieldCheck, Ticket } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -51,22 +52,31 @@ const Payment = ({
   onBack,
   onPaymentSuccess,
   onSyncExpiry,
+  onSetHoldAutoExpirePaused,
   onClearHold,
   maSuatChieu,
   heldSeatIds,
 }) => {
+  const navigate = useNavigate();
   const [paymentMethod, setPaymentMethod] = useState('VNPAY');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPayOSModal, setShowPayOSModal] = useState(false);
   const [payOSData, setPayOSData] = useState(null);
+  const [latePaymentDetected, setLatePaymentDetected] = useState(false);
   const [gatewayAvailability, setGatewayAvailability] = useState(null);
   // Lưu âm thầm đơn chờ theo phiên giữ ghế để đổi cổng PayOS <-> VNPay mà không tạo trùng đơn.
-  const [checkoutSession, setCheckoutSession] = useState({ key: '', idempotencyKey: '', booking: null });
+  const [checkoutSession, setCheckoutSession] = useState({ key: '', method: '', idempotencyKey: '', booking: null });
+  const submittingRef = useRef(false);
 
   const sessionKey = `${maSuatChieu || ''}:${[...(heldSeatIds || [])].sort().join(',')}`;
   const activeBooking = checkoutSession.key === sessionKey ? checkoutSession.booking : null;
   const canPayByTtl = isPaymentTtlSufficient(timeLeft);
   const selectedOption = paymentOptions.find((option) => option.id === paymentMethod) || paymentOptions[0];
+
+  useEffect(() => {
+    onSetHoldAutoExpirePaused?.(showPayOSModal || latePaymentDetected);
+    return () => { onSetHoldAutoExpirePaused?.(false); };
+  }, [latePaymentDetected, onSetHoldAutoExpirePaused, showPayOSModal]);
 
   useEffect(() => {
     let ignore = false;
@@ -89,11 +99,15 @@ const Payment = ({
       return activeBooking.maPhieuDat;
     }
 
-    const idempotencyKey = checkoutSession.key === sessionKey && checkoutSession.idempotencyKey
+    const canReuseKey =
+      checkoutSession.key === sessionKey &&
+      checkoutSession.idempotencyKey &&
+      checkoutSession.method === paymentMethod;
+    const idempotencyKey = canReuseKey
       ? checkoutSession.idempotencyKey
       : createIdempotencyKey();
 
-    setCheckoutSession({ key: sessionKey, idempotencyKey, booking: null });
+    setCheckoutSession({ key: sessionKey, method: paymentMethod, idempotencyKey, booking: null });
 
     const checkoutRes = await realCheckout(
       {
@@ -108,18 +122,20 @@ const Payment = ({
       maPhieuDat: checkoutRes.MaPhieuDat,
       hetHanLuc: checkoutRes.HetHanLuc || null,
     };
-    setCheckoutSession({ key: sessionKey, idempotencyKey, booking });
+    setCheckoutSession({ key: sessionKey, method: paymentMethod, idempotencyKey, booking });
     onSyncExpiry?.(booking.hetHanLuc);
     return booking.maPhieuDat;
   };
 
   const handleConfirmPayment = async () => {
+    if (submittingRef.current || latePaymentDetected) return;
     if (!maSuatChieu) return toast.error('Không tìm thấy thông tin suất chiếu!');
     if (!heldSeatIds?.length) return toast.error('Không tìm thấy danh sách ghế đang giữ!');
     if (!canPayByTtl) {
       return toast.error('Thời gian giữ ghế sắp hết. Vui lòng quay lại chọn ghế để tiếp tục.');
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     const providerLabel = selectedOption.label;
     const toastId = toast.loading(`Đang khởi tạo giao dịch ${providerLabel}...`);
@@ -144,14 +160,28 @@ const Payment = ({
       const status = getErrorStatusCode(error);
       const rawMessage = extractApiErrorMessage(error, '');
       if (status === 404 || INVALID_PENDING_BOOKING_PATTERN.test(rawMessage)) {
-        setCheckoutSession((prev) => (prev.key === sessionKey ? { ...prev, booking: null } : prev));
+        setCheckoutSession((prev) => (
+          prev.key === sessionKey
+            ? { key: sessionKey, method: '', idempotencyKey: '', booking: null }
+            : prev
+        ));
       }
       toast.error(getPaymentErrorMessage(error, providerLabel));
       toast.dismiss(toastId);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
+
+  const handlePayOSLatePayment = useCallback(() => {
+    setLatePaymentDetected(true);
+    onClearHold?.();
+  }, [onClearHold]);
+
+  const handlePayOSTimeout = useCallback(() => {
+    setShowPayOSModal(false);
+  }, []);
 
   const handlePayOSSuccess = async (statusRes) => {
     setShowPayOSModal(false);
@@ -233,7 +263,25 @@ const Payment = ({
             </p>
           </div>
 
-          {showShortExpiryWarning && (
+          {latePaymentDetected && (
+            <div role="alert" className="mt-4 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              <div className="flex items-start gap-2">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+                <p className="leading-relaxed">
+                  <strong>Đã nhận thanh toán sau thời hạn giữ ghế.</strong> Hệ thống đã tự động tạo yêu cầu hoàn tiền cho bạn; vui lòng theo dõi tiến độ tại mục Yêu cầu hoàn tiền.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/profile', { state: { activeTab: 'refunds' } })}
+                className="w-fit rounded-lg bg-amber-600 px-3.5 py-2 font-bold text-white transition hover:bg-amber-700"
+              >
+                Xem yêu cầu hoàn tiền
+              </button>
+            </div>
+          )}
+
+          {showShortExpiryWarning && !latePaymentDetected && (
             <p role="alert" className="mt-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
               <AlertTriangle size={15} className="shrink-0 text-amber-600" />
               Thời gian giữ ghế còn dưới 30 giây. Vui lòng quay lại chọn ghế để tiếp tục.
@@ -243,7 +291,7 @@ const Payment = ({
           <button
             type="button"
             onClick={handleConfirmPayment}
-            disabled={isSubmitting || !isGatewayAvailable(paymentMethod) || !canPayByTtl}
+            disabled={isSubmitting || latePaymentDetected || !isGatewayAvailable(paymentMethod) || !canPayByTtl}
             className="group mt-5 flex min-h-14 w-full items-center justify-between rounded-2xl bg-(--client-primary) py-2 pl-5 pr-2 text-sm font-extrabold text-white shadow-[0_14px_30px_rgba(215,25,32,.22)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-(--client-primary-hover) disabled:cursor-not-allowed disabled:opacity-45"
           >
             <span>{isSubmitting ? 'Đang khởi tạo giao dịch…' : `Thanh toán ${formatVND(amount)}`}</span>
@@ -284,9 +332,10 @@ const Payment = ({
           amount={payOSData.amount}
           expiresAt={payOSData.expiresAt}
           onSuccess={handlePayOSSuccess}
-          onLatePaymentExit={onClearHold}
+          onPaymentConfirmed={onClearHold}
+          onLatePaymentExit={handlePayOSLatePayment}
           onCancel={() => setShowPayOSModal(false)}
-          onTimeout={() => { setShowPayOSModal(false); toast.error('Giao dịch PayOS đã hết hạn giữ ghế.'); }}
+          onTimeout={handlePayOSTimeout}
         />
       )}
     </div>

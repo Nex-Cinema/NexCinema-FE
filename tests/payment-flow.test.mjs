@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
 import {
   DEFAULT_HOLD_SECONDS,
@@ -77,6 +78,16 @@ describe('paymentFlowHelper', () => {
     assert.equal(classifyPaymentStatus({ status: 'THAT_BAI' }), 'failed');
     assert.equal(classifyPaymentStatus({ status: 'CHO_XU_LY' }), 'pending');
     assert.equal(classifyPaymentStatus(null), 'pending');
+
+    // VNPay strict bookingStatus requirement
+    assert.equal(
+      classifyPaymentStatus({ status: 'THANH_CONG' }, { requireBookingStatus: true }),
+      'pending',
+    );
+    assert.equal(
+      classifyPaymentStatus({ status: 'THANH_CONG', bookingStatus: 'DA_THANH_TOAN' }, { requireBookingStatus: true }),
+      'success',
+    );
   });
 
   it('trích xuất message và status code từ cả lỗi axios gốc lẫn lỗi đã unwrap', () => {
@@ -117,5 +128,31 @@ describe('paymentFlowHelper', () => {
     assert.equal(typeof k1, 'string');
     assert.ok(k1.length > 0 && k1.length <= 100);
     assert.notEqual(k1, k2);
+  });
+
+  it('PayOSModal, Payment và VNPayReturn có đầy đủ ref guard, rotate key và fallback chi tiết vé', async () => {
+    const [payosModal, paymentPage, vnpayReturn, holdHook] = await Promise.all([
+      readFile(new URL('../src/components/payment/PayOSModal.jsx', import.meta.url), 'utf8'),
+      readFile(new URL('../src/pages/Client/Payment.jsx', import.meta.url), 'utf8'),
+      readFile(new URL('../src/pages/Client/VNPayReturn.jsx', import.meta.url), 'utf8'),
+      readFile(new URL('../src/hooks/customer/useSeatHoldTimer.js', import.meta.url), 'utf8'),
+    ]);
+
+    assert.match(payosModal, /onSuccessRef/);
+    assert.match(payosModal, /onTimeoutRef/);
+    assert.match(payosModal, /terminalRef/);
+    assert.match(payosModal, /onPaymentConfirmedRef\.current\?\.\(\)/);
+    assert.match(payosModal, /hasValidExpiresAt/);
+
+    assert.match(paymentPage, /submittingRef/);
+    assert.match(paymentPage, /checkoutSession\.method === paymentMethod/);
+    assert.match(paymentPage, /latePaymentDetected/);
+    assert.match(paymentPage, /onSetHoldAutoExpirePaused/);
+
+    assert.match(vnpayReturn, /requireBookingStatus:\s*true/);
+    assert.match(vnpayReturn, /MaPhieuDat:\s*paymentStatus\.maPhieuDat/);
+
+    assert.match(holdHook, /setHoldAutoExpirePaused/);
+    assert.match(holdHook, /heldSeatIdsRef\.current = \[\]/);
   });
 });

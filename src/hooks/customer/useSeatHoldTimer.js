@@ -24,6 +24,7 @@ const useSeatHoldTimer = (onExpire) => {
   const maSuatChieuRef = useRef('');
   const expiresAtMsRef = useRef(null);
   const isPaymentSuccessRef = useRef(false);
+  const pauseAutoExpireRef = useRef(false);
   const onExpireRef = useRef(onExpire);
 
   useEffect(() => { onExpireRef.current = onExpire; }, [onExpire]);
@@ -50,7 +51,10 @@ const useSeatHoldTimer = (onExpire) => {
     const seatIds = heldSeatIdsRef.current;
     const maSuatChieu = maSuatChieuRef.current;
     hasActiveHoldRef.current = false;
+    pauseAutoExpireRef.current = false;
     expiresAtMsRef.current = null;
+    heldSeatIdsRef.current = [];
+    maSuatChieuRef.current = '';
     setHeldSeatIds([]);
     setActiveShowtimeId('');
     setTimeLeft(DEFAULT_HOLD_SECONDS);
@@ -76,6 +80,8 @@ const useSeatHoldTimer = (onExpire) => {
       if (expiresAtMsRef.current) {
         const next = getRemainingSeconds(expiresAtMsRef.current);
         if (next <= 0) {
+          setTimeLeft(0);
+          if (pauseAutoExpireRef.current) return;
           window.clearInterval(timerId);
           releaseHold().finally(() => onExpireRef.current?.());
           return;
@@ -86,6 +92,7 @@ const useSeatHoldTimer = (onExpire) => {
 
       setTimeLeft((prev) => {
         if (prev <= 1) {
+          if (pauseAutoExpireRef.current) return 0;
           window.clearInterval(timerId);
           releaseHold().finally(() => onExpireRef.current?.());
           return DEFAULT_HOLD_SECONDS;
@@ -121,13 +128,21 @@ const useSeatHoldTimer = (onExpire) => {
     setTimeLeft(getRemainingSeconds(targetMs));
   }, []);
 
-  /** Ngừng theo dõi giữ ghế mà không gọi hủy ghế (redirect VNPay hoặc sau Late Payment). */
+  /** Ngừng theo dõi giữ ghế mà không gọi hủy ghế (redirect VNPay, sau PayOS success hoặc Late Payment). */
   const clearHoldWithoutCancel = useCallback(() => {
     isPaymentSuccessRef.current = true;
     hasActiveHoldRef.current = false;
+    pauseAutoExpireRef.current = false;
     expiresAtMsRef.current = null;
+    heldSeatIdsRef.current = [];
+    maSuatChieuRef.current = '';
     setHeldSeatIds([]);
     setActiveShowtimeId('');
+  }, []);
+
+  /** Tạm hoãn tự động hủy ghế & rời trang khi modal PayOS đang mở để kịp phát hiện late_payment. */
+  const setHoldAutoExpirePaused = useCallback((paused) => {
+    pauseAutoExpireRef.current = Boolean(paused);
   }, []);
 
   /** Giữ nguyên tên hàm tương thích ngược khi thanh toán thành công. */
@@ -139,6 +154,7 @@ const useSeatHoldTimer = (onExpire) => {
     activeShowtimeId,
     activateHold,
     syncExpiry,
+    setHoldAutoExpirePaused,
     clearHoldWithoutCancel,
     markPaymentSuccess,
     releaseHold,

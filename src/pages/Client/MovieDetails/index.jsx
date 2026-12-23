@@ -194,6 +194,7 @@ const MovieDetails = () => {
         onConfirmBooking={handleConfirmBooking}
         onPaymentSuccess={handlePaymentSuccess}
         onSyncExpiry={holdTimer.syncExpiry}
+        onSetHoldAutoExpirePaused={holdTimer.setHoldAutoExpirePaused}
         onClearHold={holdTimer.clearHoldWithoutCancel}
         onHome={handleHome}
       />

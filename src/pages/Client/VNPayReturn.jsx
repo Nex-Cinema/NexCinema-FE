@@ -38,14 +38,29 @@ const VNPayReturn = () => {
       try {
         const paymentStatus = await getVNPayPaymentStatus(maGiaoDich);
         if (cancelled) return;
-        const outcome = classifyPaymentStatus(paymentStatus);
+        const outcome = classifyPaymentStatus(paymentStatus, { requireBookingStatus: true });
 
         if (outcome === 'success') {
-          const detail = await getBookingDetail(paymentStatus.maPhieuDat);
+          let detail = null;
+          try {
+            detail = await getBookingDetail(paymentStatus.maPhieuDat);
+          } catch {
+            if (cancelled) return;
+            detail = {
+              MaPhieuDat: paymentStatus.maPhieuDat,
+              TrangThai: 'DA_THANH_TOAN',
+              TongTien: paymentStatus.amount,
+              ChiTietDatVes: [],
+            };
+          }
           if (cancelled) return;
           setBookingDetail(detail);
           setStatusState('success');
-          toast.success('Thanh toán VNPay Sandbox thành công!');
+          toast.success(
+            detail?.ChiTietDatVes?.length
+              ? 'Thanh toán VNPay Sandbox thành công!'
+              : 'Thanh toán thành công! Vui lòng xem chi tiết vé tại Lịch sử đặt vé.',
+          );
           return;
         }
 

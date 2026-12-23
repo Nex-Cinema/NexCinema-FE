@@ -56,6 +56,7 @@ const BookingFlow = ({
   onConfirmBooking,
   onPaymentSuccess,
   onSyncExpiry,
+  onSetHoldAutoExpirePaused,
   onClearHold,
   onHome,
 }) => {
@@ -89,6 +90,7 @@ const BookingFlow = ({
         onBack={onBackFromPayment}
         onPaymentSuccess={onPaymentSuccess}
         onSyncExpiry={onSyncExpiry}
+        onSetHoldAutoExpirePaused={onSetHoldAutoExpirePaused}
         onClearHold={onClearHold}
         />
       </div>
