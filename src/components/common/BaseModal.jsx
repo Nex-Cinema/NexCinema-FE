@@ -77,12 +77,14 @@ const BaseModal = ({
       if (modalStack[modalStack.length - 1] !== entry) return;
 
       if (event.key === 'Escape') {
-        event.stopPropagation();
+        event.preventDefault();
+        event.stopImmediatePropagation();
         if (!disableCloseRef.current) onCloseRef.current?.();
         return;
       }
 
       if (event.key !== 'Tab') return;
+      event.stopImmediatePropagation();
       const currentPanel = panelRef.current;
       const items = getFocusableElements(currentPanel);
       if (items.length === 0) {
@@ -104,16 +106,17 @@ const BaseModal = ({
       }
     };
 
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleKeyDown, true);
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
+      const wasTop = modalStack[modalStack.length - 1] === entry;
       const index = modalStack.lastIndexOf(entry);
       if (index !== -1) modalStack.splice(index, 1);
       if (modalStack.length === 0) {
         document.body.style.overflow = lockedOverflow ?? '';
         lockedOverflow = null;
       }
-      previousFocus?.focus?.();
+      if (wasTop) previousFocus?.focus?.();
     };
   }, [isOpen]);
 

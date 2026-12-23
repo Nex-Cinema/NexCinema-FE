@@ -60,7 +60,7 @@ const ConfirmDialogContent = ({
       disableClose={isLoading}
       ariaLabelledBy={titleId}
       bodyClassName="relative p-6"
-      layerClassName="z-[120]"
+      layerClassName="z-[160]"
     >
       <button
         type="button"

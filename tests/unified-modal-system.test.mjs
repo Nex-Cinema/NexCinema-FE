@@ -79,7 +79,7 @@ test('ConfirmDialog implements severity signal ring, consequence box and frictio
   }));
 
   assert.match(dangerHtml, /nex-modal-layer/);
-  assert.match(dangerHtml, /z-\[120\]/);
+  assert.match(dangerHtml, /z-\[160\]/);
   assert.match(dangerHtml, /nex-confirm-ring--danger/);
   assert.match(dangerHtml, /aria-labelledby="([^"]+)"[\s\S]*<h2 id="\1"/);
   assert.match(dangerHtml, /Không thể khôi phục sau khi xác nhận\./);
@@ -136,7 +136,8 @@ test('AdminConfirmDialog and Admin/Common/Modal delegate cleanly to unified comp
     footer: createElement('span', null, 'Footer'),
     onClose() {},
   }, 'Nội dung'));
-  assert.match(modalHtml, /nex-modal-layer admin-modal-layer/);
+  assert.match(modalHtml, /nex-modal-layer admin-modal-layer max-md:p-0/);
+  assert.match(modalHtml, /max-md:max-w-none/);
   assert.match(modalHtml, /data-size="wide"/);
   assert.match(modalHtml, /custom-body/);
   assert.match(modalHtml, /Footer/);
@@ -183,6 +184,7 @@ test('RefundRequestModal, ReviewModal and TransactionRefundModal use unified lig
     isSubmitting: false,
   }));
   assert.match(txRefundHtml, /nex-modal-layer admin-modal-layer/);
+  assert.match(txRefundHtml, /admin-modal-footer-note/);
   assert.match(txRefundHtml, /nex-modal-footer/);
   assert.match(txRefundHtml, /type="checkbox"/);
   assert.match(txRefundHtml, /chuyển khoản hoàn tiền thủ công/);
@@ -190,18 +192,23 @@ test('RefundRequestModal, ReviewModal and TransactionRefundModal use unified lig
 });
 
 test('BaseModal uses @layer components, mobile admin rules, modal stack, Escape and focus trap', async () => {
-  const [css, baseModalSource] = await Promise.all([
+  const [css, adminCss, baseModalSource] = await Promise.all([
     readFile(new URL('../src/index.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/styles/admin.css', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/common/BaseModal.jsx', import.meta.url), 'utf8'),
   ]);
 
   assert.match(css, /@layer components\s*\{[\s\S]*\.nex-modal-layer/);
   assert.match(css, /z-index:\s*110/);
   assert.match(css, /@media \(max-width:\s*767px\)[\s\S]*\.nex-modal-layer\.admin-modal-layer/);
+  assert.doesNotMatch(adminCss, /\.admin-modal-layer\s*\{/);
   assert.match(baseModalSource, /const modalStack = \[\]/);
   assert.match(baseModalSource, /modalStack\[modalStack\.length - 1\] !== entry/);
+  assert.match(baseModalSource, /addEventListener\('keydown', handleKeyDown, true\)/);
+  assert.match(baseModalSource, /event\.stopImmediatePropagation\(\)/);
+  assert.match(baseModalSource, /const wasTop = modalStack\[modalStack\.length - 1\] === entry/);
+  assert.match(baseModalSource, /if \(wasTop\) previousFocus\?\.focus\?\.\(\)/);
   assert.match(baseModalSource, /onCloseRef/);
   assert.match(baseModalSource, /disableCloseRef/);
   assert.match(baseModalSource, /event\.key !== 'Tab'/);
-  assert.match(baseModalSource, /previousFocus\?\.focus\?\.\(\)/);
 });

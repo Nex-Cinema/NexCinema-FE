@@ -20,7 +20,8 @@ const Modal = ({
     size={size}
     bodyClassName={bodyClassName}
     disableClose={disableClose}
-    layerClassName="admin-modal-layer"
+    layerClassName="admin-modal-layer max-md:p-0"
+    panelClassName="max-md:max-w-none max-md:max-h-dvh max-md:min-h-dvh max-md:rounded-none max-md:border-0"
   >
     {children}
   </BaseModal>
