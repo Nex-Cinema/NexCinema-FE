@@ -3,7 +3,7 @@ import { Check, Copy, Lock, RotateCcw, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
 import { formatVND, formatDateTime } from '../../../utils/formatHelper';
-import { formatShowtimeTime, getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
+import { formatShowtimeDate, formatShowtimeTime, getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
 import { getBookingStatusLabel, getTransactionStatusLabel, getRefundStatusLabel } from '../../../utils/statusHelper';
 import {
   REFUND_CUTOFF_MINUTES,
@@ -91,7 +91,7 @@ const BookingDetailModal = ({
               </div>
               <h2 id="booking-detail-title" className="mt-1 text-2xl font-bold">{showtime?.Phim?.TenPhim || 'Thông tin vé'}</h2>
               <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-neutral-600">
-                <span>Ngày: {showtime?.NgayChieu ? new Date(showtime.NgayChieu).toLocaleDateString('vi-VN') : 'Chưa có thông tin'}</span>
+                <span>Ngày: {showtime?.NgayChieu ? formatShowtimeDate(showtime.NgayChieu) : 'Chưa có thông tin'}</span>
                 <span>Giờ: {formatShowtimeTime(showtime?.GioChieu)}</span>
                 <span>Phòng: {showtime?.PhongChieu?.TenPhong || 'Chưa có thông tin'}</span>
               </div>
@@ -124,7 +124,7 @@ const BookingDetailModal = ({
               {/* Invoice & Single Booking QR */}
               <aside className="rounded-xl border border-neutral-200 p-4 flex flex-col gap-5">
                 {/* Booking QR Code - rendered only when backend provides QRPayload */}
-                {qrPayload ? (
+                {qrPayload && !isPendingRefundBooking ? (
                   <div className="flex flex-col items-center rounded-xl bg-neutral-50 p-4 border border-neutral-200 text-center">
                     <QRCodeSVG
                       value={qrPayload}
@@ -219,7 +219,7 @@ const BookingDetailModal = ({
               </aside>
             </div>
 
-            {(detailCanCancel || detailRefundExpired || isCheckedIn) && (
+            {(detailCanCancel || detailRefundExpired || (isCheckedIn && bookingDetail?.TrangThai === 'DA_THANH_TOAN')) && (
               <footer className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-neutral-200 pt-5">
                 {detailCanCancel && (
                   <button

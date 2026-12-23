@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Star, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -85,6 +85,8 @@ const Profile = () => {
   const [refundReason, setRefundReason] = useState('');
   const [isSubmittingRefund, setIsSubmittingRefund] = useState(false);
   const [selectedBookingId, setSelectedBookingId] = useState(null);
+  const isSubmittingCancelRef = useRef(false);
+  const selectedBookingIdRef = useRef(null);
 
   // ─── Computed ──────────────────────────────
   const now = new Date();
@@ -173,6 +175,8 @@ const Profile = () => {
 
   // ─── Cancel booking ─────────────────────────
   const handleOpenCancelModal = (maPhieuDat) => {
+    setIsDetailOpen(false);
+    selectedBookingIdRef.current = maPhieuDat;
     setSelectedBookingId(maPhieuDat);
     setCancelReason('');
     setIsCancelModalOpen(true);
@@ -180,9 +184,11 @@ const Profile = () => {
 
   const handleCancelBookingSubmit = async (e, bankInfo) => {
     e.preventDefault();
-    if (!selectedBookingId) return;
+    const targetBookingId = selectedBookingIdRef.current || selectedBookingId;
+    if (!targetBookingId || isSubmittingCancelRef.current) return;
+    isSubmittingCancelRef.current = true;
     setIsSubmittingCancel(true);
-    const toastId = toast.loading('Đang xử lý hủy vé...');
+    const toastId = toast.loading('Đang gửi yêu cầu hoàn tiền...');
     try {
       const payload = {
         ...bankInfo,
@@ -190,17 +196,20 @@ const Profile = () => {
       if (cancelReason.trim()) {
         payload.LyDoHoan = cancelReason.trim();
       }
-      await cancelBooking(selectedBookingId, payload);
+      await cancelBooking(targetBookingId, payload);
       toast.success('Đã gửi yêu cầu hoàn tiền. Vé của bạn đang chờ quản trị viên duyệt.');
-      setIsCancelModalOpen(false);
+      if (selectedBookingIdRef.current === targetBookingId) {
+        setIsCancelModalOpen(false);
+      }
       await fetchBookingsAndRefunds(false);
-      if (isDetailOpen && bookingDetail?.MaPhieuDat === selectedBookingId) {
-        handleOpenDetail(selectedBookingId);
+      if (isDetailOpen && bookingDetail?.MaPhieuDat === targetBookingId) {
+        handleOpenDetail(targetBookingId);
       }
     } catch (err) {
       console.error('Lỗi khi hủy vé:', err);
       toast.error(getErrorMessage(err, 'Gửi yêu cầu hoàn tiền thất bại.'));
     } finally {
+      isSubmittingCancelRef.current = false;
       setIsSubmittingCancel(false);
       toast.dismiss(toastId);
     }

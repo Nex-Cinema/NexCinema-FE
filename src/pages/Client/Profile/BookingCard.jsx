@@ -1,7 +1,7 @@
 import { Calendar, MapPin, CreditCard, ExternalLink, X, RotateCcw, MessageSquare } from 'lucide-react';
 import { assets } from '../../../assets/assets';
 import { formatVND, formatDateTime } from '../../../utils/formatHelper';
-import { formatShowtimeTime, getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
+import { formatShowtimeDate, formatShowtimeTime, getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
 import { getBookingStatusLabel, getRefundStatusLabel } from '../../../utils/statusHelper';
 import { getMovieVisuals } from '../../../utils/visualHelper';
 import {
@@ -30,7 +30,7 @@ const BookingCard = ({
 
   const showtimeStart = getShowtimeStartFromBooking(booking);
   const showtimeDisplay = booking.Phim?.NgayChieu && booking.Phim?.GioChieu
-    ? `${formatShowtimeTime(booking.Phim.GioChieu)} - ${new Date(booking.Phim.NgayChieu).toLocaleDateString('vi-VN')}`
+    ? `${formatShowtimeTime(booking.Phim.GioChieu)} - ${formatShowtimeDate(booking.Phim.NgayChieu)}`
     : showtimeStart
       ? formatDateTime(showtimeStart)
       : 'Không xác định';

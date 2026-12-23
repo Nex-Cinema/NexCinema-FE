@@ -3,7 +3,7 @@ import { assets } from '../../../assets/assets';
 import { formatVND, formatDateTime } from '../../../utils/formatHelper';
 import { getRefundStatusLabel } from '../../../utils/statusHelper';
 import { getMovieVisuals } from '../../../utils/visualHelper';
-import { formatShowtimeTime, getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
+import { formatShowtimeDate, formatShowtimeTime, getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
 
 /**
  * RefundRequestsTab — "Yêu cầu hoàn tiền" tab.
@@ -43,7 +43,7 @@ const RefundRequestsTab = ({
               : null;
             const showtimeStart = syntheticBooking ? getShowtimeStartFromBooking(syntheticBooking) : null;
             const showtimeDisplay = movie?.NgayChieu && movie?.GioChieu
-              ? `${formatShowtimeTime(movie.GioChieu)} - ${new Date(movie.NgayChieu).toLocaleDateString('vi-VN')}`
+              ? `${formatShowtimeTime(movie.GioChieu)} - ${formatShowtimeDate(movie.NgayChieu)}`
               : showtimeStart
                 ? formatDateTime(showtimeStart)
                 : 'Không xác định';

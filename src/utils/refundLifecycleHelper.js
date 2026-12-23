@@ -32,7 +32,13 @@ export const getLatestRefundForBooking = (refundRequests, maPhieuDat) => {
   const matching = refundRequests.filter((item) => item?.PhieuDatVe?.MaPhieuDat === maPhieuDat);
   if (matching.length === 0) return null;
 
-  const sorted = [...matching].sort((a, b) => toTimeMs(b?.NgayTao) - toTimeMs(a?.NgayTao));
+  const sorted = [...matching].sort((a, b) => {
+    const createdDiff = toTimeMs(b?.NgayTao) - toTimeMs(a?.NgayTao);
+    if (createdDiff !== 0) return createdDiff;
+    const updatedDiff = toTimeMs(b?.NgayCapNhat) - toTimeMs(a?.NgayCapNhat);
+    if (updatedDiff !== 0) return updatedDiff;
+    return String(b?.MaHoanTien || '').localeCompare(String(a?.MaHoanTien || ''));
+  });
   return sorted.find((item) => BLOCKING_REFUND_STATUSES.has(item?.TrangThai)) || sorted[0];
 };
 

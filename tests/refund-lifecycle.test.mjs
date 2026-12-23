@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { formatShowtimeDate, getShowtimeStartFromBooking } from '../src/utils/showtimeHelper.js';
 import {
   REFUND_CUTOFF_MINUTES,
   canRequestBookingRefund,
@@ -59,6 +60,37 @@ describe('refundLifecycleHelper', () => {
     // Không cho yêu cầu hoàn tiền trên DA_HUY hoặc CHO_HOAN_TIEN
     assert.equal(canRequestBookingRefund({ TrangThai: 'DA_HUY', DaCheckIn: false }, null, in2Hours, now), false);
     assert.equal(canRequestBookingRefund({ TrangThai: 'CHO_HOAN_TIEN', DaCheckIn: false }, null, in2Hours, now), false);
+  });
+
+  it('parse giờ chiếu theo múi giờ Việt Nam (+07:00) qua mốc 60 phút', () => {
+    const booking = {
+      TrangThai: 'DA_THANH_TOAN',
+      DaCheckIn: false,
+      Phim: {
+        NgayChieu: '2026-12-23T00:00:00.000Z',
+        GioChieu: '1970-01-01T19:00:00.000Z',
+      },
+    };
+    const start = getShowtimeStartFromBooking(booking);
+    assert.equal(start?.toISOString(), '2026-12-23T12:00:00.000Z');
+    assert.equal(formatShowtimeDate(booking.Phim.NgayChieu), '23/12/2026');
+
+    const at1759Ict = new Date('2026-12-23T10:59:00.000Z');
+    const at1801Ict = new Date('2026-12-23T11:01:00.000Z');
+    const at1905Ict = new Date('2026-12-23T12:05:00.000Z');
+
+    assert.equal(canRequestBookingRefund(booking, null, start, at1759Ict), true);
+    assert.equal(canRequestBookingRefund(booking, null, start, at1801Ict), false);
+    assert.equal(isRefundWindowClosed(booking, null, start, at1801Ict), true);
+    assert.equal(isUpcomingBooking(booking, start, at1905Ict), false);
+  });
+
+  it('tie-breaker ổn định khi hai yêu cầu hoàn tiền trùng NgayTao', () => {
+    const tied = [
+      { MaHoanTien: 'r-01', TrangThai: 'TU_CHOI', NgayTao: '2026-12-23T09:00:00.000Z', NgayCapNhat: '2026-12-23T09:05:00.000Z', PhieuDatVe: { MaPhieuDat: 'b-tie' } },
+      { MaHoanTien: 'r-02', TrangThai: 'TU_CHOI', NgayTao: '2026-12-23T09:00:00.000Z', NgayCapNhat: '2026-12-23T09:10:00.000Z', PhieuDatVe: { MaPhieuDat: 'b-tie' } },
+    ];
+    assert.equal(getLatestRefundForBooking(tied, 'b-tie')?.MaHoanTien, 'r-02');
   });
 
   it('nhận diện chính xác vé sắp chiếu đã quá hạn hủy (< 60 phút)', () => {

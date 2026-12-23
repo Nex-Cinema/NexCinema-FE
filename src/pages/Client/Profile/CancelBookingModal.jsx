@@ -89,11 +89,14 @@ const CancelBookingModal = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-[115] flex items-center justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-xs">
       <div className="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-neutral-200 bg-white p-5 text-left text-neutral-900 shadow-2xl sm:p-6">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-full text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 transition-colors cursor-pointer"
+          disabled={isSubmitting}
+          aria-label="Đóng"
+          className="absolute top-4 right-4 p-2 rounded-full text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
         >
           <X size={16} />
         </button>
