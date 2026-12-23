@@ -50,14 +50,17 @@ export default function useBookingTransactions() {
     };
   }, []);
 
+  const isAnyMutationRunning = () => submitting.current || reconcilingRef.current || cancelingRef.current;
+
   const handleOpenRefund = (tx) => {
+    if (isAnyMutationRunning()) return;
     setSelectedTx(tx);
     setRefundReason('');
     setIsRefundModalOpen(true);
   };
 
   const handleRefundSubmit = async () => {
-    if (!selectedTx || !refundReason.trim() || submitting.current) return;
+    if (!selectedTx || !refundReason.trim() || isAnyMutationRunning()) return;
     submitting.current = true;
     setIsSubmitting(true);
     try {
@@ -75,7 +78,7 @@ export default function useBookingTransactions() {
   };
 
   const handleReconcile = async (tx) => {
-    if (!tx?.MaGiaoDich || reconcilingRef.current || reconcilingId) return;
+    if (!tx?.MaGiaoDich || isAnyMutationRunning() || reconcilingId) return;
     reconcilingRef.current = true;
     setReconcilingId(tx.MaGiaoDich);
     try {
@@ -95,7 +98,7 @@ export default function useBookingTransactions() {
   };
 
   const handleOpenCancelPending = (tx) => {
-    if (reconcilingRef.current || cancelingRef.current) return;
+    if (isAnyMutationRunning()) return;
     setCancelTarget(tx);
   };
 
@@ -104,7 +107,7 @@ export default function useBookingTransactions() {
   };
 
   const handleConfirmCancelPending = async () => {
-    if (!cancelTarget?.MaPhieuDatVe || cancelingRef.current || isCanceling) return;
+    if (!cancelTarget?.MaPhieuDatVe || isAnyMutationRunning() || isCanceling) return;
     cancelingRef.current = true;
     setIsCanceling(true);
     try {

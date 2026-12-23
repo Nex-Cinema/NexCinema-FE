@@ -84,11 +84,11 @@ export const mapBookingsToTransactions = (items) => {
       return;
     }
 
-    const isPendingWithoutTx = p.TrangThai === 'CHO_THANH_TOAN';
+    const isDirectCashBooking = p.TrangThai === 'DA_THANH_TOAN' || p.TrangThai === 'CHO_HOAN_TIEN';
     txList.push({
       MaGiaoDich: `BOOKING_${p.MaPhieuDat}`,
       MaPhieuDatVe: p.MaPhieuDat,
-      PhuongThuc: isPendingWithoutTx ? '' : 'TIEN_MAT',
+      PhuongThuc: isDirectCashBooking ? 'TIEN_MAT' : '',
       SoTien: Number.parseFloat(p.TongTien) || 0,
       RawTrangThai: null,
       TrangThai: mapBookingFallbackStatus(p.TrangThai),
@@ -101,7 +101,7 @@ export const mapBookingsToTransactions = (items) => {
       Phim: movieName,
       Ghe: seatsList,
       MaGiaoDichNgoai: '',
-      GhiChu: isPendingWithoutTx ? 'Chưa khởi tạo giao dịch' : 'Thanh toán trực tiếp',
+      GhiChu: isDirectCashBooking ? 'Thanh toán trực tiếp' : 'Chưa khởi tạo giao dịch',
       IsBookingFallback: true,
     });
   });

@@ -5,6 +5,20 @@ import { getPaymentMethodLabel } from '../../../utils/paymentMethodHelper';
 import { showSuccess } from '../../../utils/toastHelper';
 import { formatPrice } from './formatPrice';
 
+const formatVnDateTimeDisplay = (value) => {
+  if (!value) return '--';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '--';
+  return date.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+};
+
+const formatVnDateDisplay = (value) => {
+  if (!value) return '--';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '--';
+  return date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+};
+
 export default function RefundDetailModal({
   isDetailModalOpen,
   setIsDetailModalOpen,
@@ -239,13 +253,13 @@ export default function RefundDetailModal({
             <div className="flex justify-between">
               <span className="text-neutral-500">Ngày yêu cầu:</span>
               <span className="text-neutral-900 font-medium">
-                {activeRefund.NgayTao ? new Date(activeRefund.NgayTao).toLocaleString('vi-VN') : '--'}
+                {formatVnDateTimeDisplay(activeRefund.NgayTao)}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-neutral-500">Ngày xử lý:</span>
               <span className="text-neutral-900 font-medium">
-                {activeRefund.NgayHoanTien ? new Date(activeRefund.NgayHoanTien).toLocaleDateString('vi-VN') : '--'}
+                {formatVnDateDisplay(activeRefund.NgayHoanTien)}
               </span>
             </div>
           </div>

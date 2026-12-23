@@ -67,6 +67,24 @@ describe('adminTransactionHelper', () => {
     assert.equal(mapped[1].NgayTao, '2026-12-23 17:05:00');
   });
 
+  it('chỉ fallback TIEN_MAT cho DA_THANH_TOAN và CHO_HOAN_TIEN khi không có GiaoDichs', () => {
+    const mapped = mapBookingsToTransactions([
+      { MaPhieuDat: 'b-paid', TrangThai: 'DA_THANH_TOAN', TongTien: '100000', GiaoDichs: [] },
+      { MaPhieuDat: 'b-pending-refund', TrangThai: 'CHO_HOAN_TIEN', TongTien: '100000', GiaoDichs: [] },
+      { MaPhieuDat: 'b-expired', TrangThai: 'HET_HAN', TongTien: '100000', GiaoDichs: [] },
+      { MaPhieuDat: 'b-cancelled', TrangThai: 'DA_HUY', TongTien: '100000', GiaoDichs: [] },
+    ]);
+
+    assert.equal(mapped[0].PhuongThuc, 'TIEN_MAT');
+    assert.equal(mapped[0].GhiChu, 'Thanh toán trực tiếp');
+    assert.equal(mapped[1].PhuongThuc, 'TIEN_MAT');
+    assert.equal(mapped[1].GhiChu, 'Thanh toán trực tiếp');
+    assert.equal(mapped[2].PhuongThuc, '');
+    assert.equal(mapped[2].GhiChu, 'Chưa khởi tạo giao dịch');
+    assert.equal(mapped[3].PhuongThuc, '');
+    assert.equal(mapped[3].GhiChu, 'Chưa khởi tạo giao dịch');
+  });
+
   it('không fallback trạng thái lạ thành Success và an toàn với ngày không hợp lệ', () => {
     const mapped = mapBookingsToTransactions([
       {
