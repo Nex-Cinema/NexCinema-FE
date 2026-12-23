@@ -51,13 +51,16 @@ export const simulatedCheckout = (payload) => {
 };
 
 /**
- * Thực hiện thanh toán đặt vé thực tế
+ * Thực hiện thanh toán đặt vé thực tế (chỉ hỗ trợ cổng online).
  * @param {object} payload
  * @param {string} payload.MaSuatChieu
  * @param {string[]} payload.DanhSachMaGheSuatChieu
- * @param {string} payload.PhuongThucThanhToan - 'TIEN_MAT' | 'PAYOS'
+ * @param {string} payload.PhuongThucThanhToan - 'VNPAY' | 'PAYOS'
+ * @param {string} [idempotencyKey] - Khóa chống tạo trùng đơn khi bấm nhiều lần.
  */
-export const realCheckout = (payload) => {
-  return axiosClient.post('/dat-ve/thanh-toan', payload);
+export const realCheckout = (payload, idempotencyKey) => {
+  return axiosClient.post('/dat-ve/thanh-toan', payload, {
+    ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+  });
 };
 
