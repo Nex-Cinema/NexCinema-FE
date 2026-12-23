@@ -95,20 +95,39 @@ const showtimeService = {
 
   getShowtimeSeats: async (maSuatChieu) => {
     const data = await axiosClient.get(`/admin/suat-chieu/${maSuatChieu}/ghe`);
-    return data.map(gsc => ({
-      MaGheSuatChieu: gsc.MaGheSuatChieu,
-      MaSuatChieu: gsc.MaSuatChieu,
-      MaGhe: gsc.Ghe ? `${gsc.Ghe.MaPhong}-${gsc.Ghe.ViTriDay}${gsc.Ghe.ViTriCot}` : gsc.MaGhe || 'A1',
-      TenGhe: gsc.Ghe
-        ? (gsc.Ghe.DoRongCot > 1 ? `${gsc.Ghe.ViTriDay}${gsc.Ghe.ViTriCot}–${gsc.Ghe.ViTriDay}${gsc.Ghe.ViTriCot + gsc.Ghe.DoRongCot - 1}` : `${gsc.Ghe.ViTriDay}${gsc.Ghe.ViTriCot}`)
-        : 'A1',
-      DoRongCot: gsc.Ghe?.DoRongCot || 1,
-      SucChua: gsc.Ghe?.SucChua || 1,
-      TrangThai: gsc.TrangThai === 'DA_DAT' ? 1 : (gsc.TrangThai === 'DANG_GIU' ? 2 : 0),
-      KhaDung: gsc.KhaDung ? 1 : 0,
-      TenLoaiGhe: gsc.Ghe?.LoaiGhe?.TenLoaiGhe || 'Thường',
-      GiaVe: Number(gsc.GiaVe || 0),
-    }));
+    if (!Array.isArray(data)) return [];
+    return data.map(gsc => {
+      const isRoomLocked = !gsc.Ghe?.KhaDung || (gsc.Ghe?.LoaiGhe && gsc.Ghe.LoaiGhe.KhaDung === false);
+      const isMaintenance = gsc.TrangThai === 'BAO_TRI' || !gsc.KhaDung || isRoomLocked;
+      return {
+        MaGheSuatChieu: gsc.MaGheSuatChieu,
+        MaSuatChieu: gsc.MaSuatChieu,
+        MaGhe: gsc.Ghe ? `${gsc.Ghe.MaPhong}-${gsc.Ghe.ViTriDay}${gsc.Ghe.ViTriCot}` : gsc.MaGhe || 'A1',
+        TenGhe: gsc.Ghe
+          ? (gsc.Ghe.DoRongCot > 1 ? `${gsc.Ghe.ViTriDay}${gsc.Ghe.ViTriCot}–${gsc.Ghe.ViTriDay}${gsc.Ghe.ViTriCot + gsc.Ghe.DoRongCot - 1}` : `${gsc.Ghe.ViTriDay}${gsc.Ghe.ViTriCot}`)
+          : 'A1',
+        DoRongCot: gsc.Ghe?.DoRongCot || 1,
+        SucChua: gsc.Ghe?.SucChua || 1,
+        RawTrangThai: gsc.TrangThai,
+        TrangThai: gsc.TrangThai === 'DA_DAT' ? 1 : (gsc.TrangThai === 'DANG_GIU' ? 2 : (isMaintenance ? 3 : 0)),
+        KhaDung: !isMaintenance ? 1 : 0,
+        IsRoomLocked: Boolean(isRoomLocked),
+        IsShowtimeMaintenance: (
+          (gsc.TrangThai === 'BAO_TRI' || (gsc.TrangThai === 'TRONG' && gsc.KhaDung === false))
+          && !isRoomLocked
+          && Boolean(gsc.MaGheSuatChieu)
+        ),
+        TenLoaiGhe: gsc.Ghe?.LoaiGhe?.TenLoaiGhe || 'Thường',
+        GiaVe: Number(gsc.GiaVe || 0),
+      };
+    });
+  },
+
+  toggleShowtimeSeatMaintenance: async (maSuatChieu, seatIds, baoTri) => {
+    return axiosClient.patch(`/admin/suat-chieu/${maSuatChieu}/ghe/bao-tri`, {
+      DanhSachMaGheSuatChieu: seatIds,
+      BaoTri: Boolean(baoTri),
+    });
   }
 };
 

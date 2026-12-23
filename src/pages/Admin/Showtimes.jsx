@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import AdminLayout from '../../components/Admin/Layout/AdminLayout';
 import adminService from '../../services/adminService';
 import ShowtimeTable from '../../components/Admin/Showtimes/ShowtimeTable';
@@ -8,7 +8,7 @@ import SeatMapViewerModal from '../../components/Admin/Showtimes/SeatMapViewerMo
 import AdminPageHeader from '../../components/Admin/Common/AdminPageHeader';
 import { List, Calendar as CalendarIcon, Plus } from 'lucide-react';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
-import { showSuccess, showError, showWarning } from '../../utils/toastHelper';
+import { getErrorMessage, showSuccess, showError, showWarning } from '../../utils/toastHelper';
 
 import { useClientPagination } from '../../hooks/useClientPagination';
 import AdminToolbar from '../../components/Admin/Common/AdminToolbar';
@@ -32,6 +32,7 @@ const Showtimes = () => {
   const [submitting, setSubmitting] = useState(false);
 
   const [selectedShowtimeSeats, setSelectedShowtimeSeats] = useState(null);
+  const seatMapReqSeqRef = useRef(0);
   const [editingShowtime, setEditingShowtime] = useState(null);
   const [confirmState, setConfirmState] = useState({ isOpen: false, data: null });
   const [isDeleting, setIsDeleting] = useState(false);
@@ -159,10 +160,37 @@ const Showtimes = () => {
   };
 
   const handleViewSeatMap = async (st) => {
+    const reqSeq = ++seatMapReqSeqRef.current;
     try {
       const seats = await adminService.getShowtimeSeats(st.MaSuatChieu);
+      if (reqSeq !== seatMapReqSeqRef.current) return;
       setSelectedShowtimeSeats({ showtime: st, seats });
-    } catch (err) { showError('Lỗi tải sơ đồ ghế: ' + err.message); }
+    } catch (err) {
+      if (reqSeq !== seatMapReqSeqRef.current) return;
+      showError(getErrorMessage(err, 'Lỗi tải sơ đồ ghế'));
+    }
+  };
+
+  const handleRefreshShowtimeSeats = async (showtime) => {
+    if (!showtime?.MaSuatChieu) return;
+    const reqSeq = ++seatMapReqSeqRef.current;
+    try {
+      const seats = await adminService.getShowtimeSeats(showtime.MaSuatChieu);
+      if (reqSeq !== seatMapReqSeqRef.current) return;
+      setSelectedShowtimeSeats((current) => (
+        current?.showtime?.MaSuatChieu === showtime.MaSuatChieu
+          ? { showtime, seats }
+          : current
+      ));
+    } catch (err) {
+      if (reqSeq !== seatMapReqSeqRef.current) return;
+      showError(getErrorMessage(err, 'Lỗi tải lại sơ đồ ghế'));
+    }
+  };
+
+  const handleCloseSeatMap = () => {
+    seatMapReqSeqRef.current += 1;
+    setSelectedShowtimeSeats(null);
   };
 
   const closeModal = () => { setIsModalOpen(false); setEditingShowtime(null); };
@@ -312,7 +340,8 @@ const Showtimes = () => {
       />
       <SeatMapViewerModal
         selectedShowtimeSeats={selectedShowtimeSeats}
-        onClose={() => setSelectedShowtimeSeats(null)}
+        onClose={handleCloseSeatMap}
+        onRefreshSeats={handleRefreshShowtimeSeats}
       />
 
       <ConfirmDialog
