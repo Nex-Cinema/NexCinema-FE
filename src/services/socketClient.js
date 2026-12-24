@@ -21,6 +21,8 @@ export const resolveSocketServerUrl = (
 };
 
 let socketInstance = null;
+let activeConsumers = 0;
+let disconnectTimer = null;
 
 /**
  * Trả về singleton Socket.IO client (không tự động connect cho tới khi có màn hình sử dụng).
@@ -36,4 +38,31 @@ export const getSocketClient = () => {
     });
   }
   return socketInstance;
+};
+
+/**
+ * Tăng bộ đếm consumer đang dùng Socket.IO và hủy hẹn giờ ngắt kết nối nếu có.
+ */
+export const acquireSocketClient = () => {
+  if (disconnectTimer) {
+    clearTimeout(disconnectTimer);
+    disconnectTimer = null;
+  }
+  activeConsumers += 1;
+  return getSocketClient();
+};
+
+/**
+ * Giảm bộ đếm consumer; tự động disconnect sau trễ ngắn khi không còn màn hình nào dùng.
+ */
+export const releaseSocketClient = () => {
+  activeConsumers = Math.max(0, activeConsumers - 1);
+  if (activeConsumers === 0 && socketInstance) {
+    disconnectTimer = setTimeout(() => {
+      disconnectTimer = null;
+      if (activeConsumers === 0 && socketInstance?.connected) {
+        socketInstance.disconnect();
+      }
+    }, 300);
+  }
 };

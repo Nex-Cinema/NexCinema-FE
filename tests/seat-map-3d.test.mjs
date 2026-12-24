@@ -128,6 +128,33 @@ test('getSeat3DVisualState reflects selection, deselection, and locked seat stat
   const heldState = getSeat3DVisualState(heldSeat, false, false);
   assert.equal(heldState.selectable, false);
   assert.equal(heldState.palette, SEAT_3D_PALETTE.held);
+
+  // Ghế đã đặt/bảo trì dù còn trong selectedIds vẫn không được hiện màu selected
+  const soldSelectedState = getSeat3DVisualState(soldSeat, true, false);
+  assert.equal(soldSelectedState.selectable, false);
+  assert.equal(soldSelectedState.palette, SEAT_3D_PALETTE.sold);
+  assert.equal(soldSelectedState.elevationY, 0);
+
+  const maintenanceSeat = { MaGheSuatChieu: 's-m1', TenGhe: 'A3', TenLoaiGhe: 'Thường', TrangThai: 'BAO_TRI' };
+  const maintenanceState = getSeat3DVisualState(maintenanceSeat, true, true);
+  assert.equal(maintenanceState.state, 'maintenance');
+  assert.equal(maintenanceState.selectable, false);
+  assert.equal(maintenanceState.palette, SEAT_3D_PALETTE.maintenance);
+});
+
+test('buildSeatMap3DLayout assigns distinct fallback IDs and maintenance state when MaGheSuatChieu is null', () => {
+  const layout = buildSeatMap3DLayout({
+    SoDoGhe: { TongHang: 1, TongCot: 2, CauTruc: JSON.stringify({ aisles: { rows: [], cols: [], custom: [] } }) },
+    Ghe: [
+      { MaGheSuatChieu: null, MaGhe: null, TenGhe: 'A1', SoThuTu: 1, DoRongCot: 1, SucChua: 1, TenLoaiGhe: 'Thường', TrangThai: 'TRONG', GiaVeTinhToan: 75000 },
+      { MaGheSuatChieu: null, MaGhe: null, TenGhe: 'A2', SoThuTu: 2, DoRongCot: 1, SucChua: 1, TenLoaiGhe: 'Thường', TrangThai: 'BAO_TRI', GiaVeTinhToan: 75000 },
+    ],
+  });
+
+  assert.equal(layout.seats.length, 2);
+  assert.notEqual(layout.seats[0].id, layout.seats[1].id);
+  assert.equal(layout.seats[0].state, 'maintenance');
+  assert.equal(layout.seats[1].state, 'maintenance');
 });
 
 test('getSeatPovCamera places camera at seat eye level aimed at the screen for 360 look-around', () => {
@@ -172,11 +199,17 @@ test('realtime seat delta helpers merge status updates, handle BAO_TRI, and prun
   assert.equal(b1Visual.selectable, false);
   assert.equal(b1Visual.palette, SEAT_3D_PALETTE.maintenance);
 
-  const selected = [sampleSeatMap.Ghe[0], sampleSeatMap.Ghe[4]];
+  const noOp = applySeatStatusDelta(updated, [
+    { MaGheSuatChieu: 's-a1', TrangThai: 'DANG_GIU', ThoiGianGiuGhe: '2026-12-24T10:10:00.000Z' },
+  ]);
+  assert.equal(noOp, updated, 'applySeatStatusDelta should return the exact same reference on no-op');
+
+  const selected = [sampleSeatMap.Ghe[0], sampleSeatMap.Ghe[3], sampleSeatMap.Ghe[4]];
   const { remainingSeats, removedSeats } = splitConflictingSelectedSeats(selected, [
     { MaGheSuatChieu: 's-a1', TrangThai: 'DANG_GIU' },
+    { MaGheSuatChieu: 's-b1', TrangThai: 'BAO_TRI' },
   ]);
-  assert.deepEqual(removedSeats.map((s) => s.MaGheSuatChieu), ['s-a1']);
+  assert.deepEqual(removedSeats.map((s) => s.MaGheSuatChieu), ['s-a1', 's-b1']);
   assert.deepEqual(remainingSeats.map((s) => s.MaGheSuatChieu), ['s-c12']);
 
   assert.equal(resolveSocketServerUrl('', 'http://localhost:5000/api/v1'), 'http://localhost:5000');

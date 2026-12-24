@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getSocketClient } from '../services/socketClient';
+import { acquireSocketClient, releaseSocketClient } from '../services/socketClient';
 
 /**
  * Gộp danh sách ghế vừa thay đổi từ Socket vào dữ liệu sơ đồ ghế hiện tại mà không làm mất tham chiếu không cần thiết.
@@ -89,19 +89,23 @@ export const useShowtimeSeatRealtime = (showtimeId, { onSeatsUpdated, onReconnec
       return undefined;
     }
 
-    const socket = getSocketClient();
+    let active = true;
+    const socket = acquireSocketClient();
     let needsResyncOnConnect = false;
 
     const joinRoom = () => {
       socket.emit('showtime:join', showtimeId, (ack) => {
+        if (!active) return;
         if (ack?.ok) {
           setConnectionState('connected');
+        } else {
+          setConnectionState('error');
         }
       });
     };
 
     const handleConnect = () => {
-      setConnectionState('connected');
+      if (!active) return;
       joinRoom();
       if (needsResyncOnConnect) {
         needsResyncOnConnect = false;
@@ -110,17 +114,19 @@ export const useShowtimeSeatRealtime = (showtimeId, { onSeatsUpdated, onReconnec
     };
 
     const handleDisconnect = () => {
+      if (!active) return;
       needsResyncOnConnect = true;
       setConnectionState('reconnecting');
     };
 
     const handleConnectError = () => {
+      if (!active) return;
       needsResyncOnConnect = true;
       setConnectionState('reconnecting');
     };
 
     const handleSeatUpdated = (payload) => {
-      if (!payload || payload.MaSuatChieu !== showtimeId) return;
+      if (!active || !payload || payload.MaSuatChieu !== showtimeId) return;
       onSeatsUpdatedRef.current?.(payload);
     };
 
@@ -136,6 +142,7 @@ export const useShowtimeSeatRealtime = (showtimeId, { onSeatsUpdated, onReconnec
     }
 
     return () => {
+      active = false;
       if (socket.connected) {
         socket.emit('showtime:leave', showtimeId);
       }
@@ -143,6 +150,7 @@ export const useShowtimeSeatRealtime = (showtimeId, { onSeatsUpdated, onReconnec
       socket.off('disconnect', handleDisconnect);
       socket.off('connect_error', handleConnectError);
       socket.off('seat:updated', handleSeatUpdated);
+      releaseSocketClient();
     };
   }, [showtimeId]);
 

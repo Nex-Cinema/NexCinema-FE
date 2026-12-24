@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { X, Landmark } from 'lucide-react';
+import { useId, useState } from 'react';
+import { Landmark } from 'lucide-react';
+import BaseModal from '../../../components/common/BaseModal';
 
 const POPULAR_BANKS = [
   { code: 'MB', name: 'MBBank (Ngân hàng Quân đội)' },
@@ -12,12 +13,12 @@ const POPULAR_BANKS = [
   { code: 'TPB', name: 'TPBank (Ngân hàng Tiên Phong)' },
   { code: 'VPB', name: 'VPBank (Ngân hàng Thịnh Vượng)' },
   { code: 'STB', name: 'Sacombank (Ngân hàng Sài Gòn Thương Tín)' },
-  { code: 'OTHER', name: 'Khác (Nhập thủ công)' }
+  { code: 'OTHER', name: 'Khác (Nhập thủ công)' },
 ];
 
 /**
  * RefundRequestModal — form to submit a refund request for an already-cancelled booking.
- * All state and submit logic come from the Profile container.
+ * Built on the unified BaseModal light shell.
  */
 const RefundRequestModal = ({
   isOpen,
@@ -27,13 +28,12 @@ const RefundRequestModal = ({
   onClose,
   onSubmit,
 }) => {
+  const formId = useId();
   const [selectedBank, setSelectedBank] = useState('');
   const [customBank, setCustomBank] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountHolder, setAccountHolder] = useState('');
   const [errors, setErrors] = useState({});
-
-  if (!isOpen) return null;
 
   const handleBankChange = (e) => {
     setSelectedBank(e.target.value);
@@ -49,7 +49,7 @@ const RefundRequestModal = ({
   const validate = () => {
     const newErrors = {};
     const finalBank = selectedBank === 'OTHER' ? customBank.trim() : selectedBank;
-    
+
     if (!finalBank) {
       newErrors.bank = 'Vui lòng chọn hoặc nhập tên ngân hàng.';
     }
@@ -80,135 +80,127 @@ const RefundRequestModal = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-md animate-in fade-in duration-300">
-      <div className="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#020617]/95 p-5 text-left shadow-2xl animate-in zoom-in-95 duration-300 sm:p-6">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 p-2 bg-white/5 hover:bg-[#ff436e] rounded-full text-white transition-colors cursor-pointer"
-        >
-          <X size={16} />
-        </button>
-
-        <div className="mb-4">
-          <h3 className="text-xl font-bold text-white uppercase tracking-tight mb-1 flex items-center gap-2">
-            <Landmark className="text-amber-500" size={20} />
-            Yêu cầu hoàn tiền
-          </h3>
-          <p className="text-xs text-gray-400 leading-relaxed mt-1">
-            Yêu cầu hoàn tiền cho vé đã hủy của bạn. Quản trị viên rạp phim sẽ xem xét và xử lý yêu cầu này qua chuyển khoản ngân hàng thủ công.
-          </p>
-        </div>
-
-        <form onSubmit={handleFormSubmit} className="flex flex-col gap-4">
-          {/* Bank Info Fields */}
-          <div className="bg-white/5 border border-white/5 rounded-2xl p-4 flex flex-col gap-3">
-            <h4 className="text-xs font-bold text-amber-400 uppercase tracking-wider mb-1">
-              Thông tin tài khoản nhận tiền
-            </h4>
-
-            {/* Bank Select */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 pl-1">
-                Ngân hàng <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={selectedBank}
-                onChange={handleBankChange}
-                className="w-full bg-slate-900 border border-white/10 rounded-xl p-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all"
-              >
-                <option value="">-- Chọn ngân hàng --</option>
-                {POPULAR_BANKS.map((b) => (
-                  <option key={b.code} value={b.code === 'OTHER' ? 'OTHER' : b.name}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-              {errors.bank && <span className="text-[10px] text-rose-500 pl-1">{errors.bank}</span>}
-            </div>
-
-            {/* Custom Bank Input */}
-            {selectedBank === 'OTHER' && (
-              <div className="flex flex-col gap-1.5 animate-in slide-in-from-top-2 duration-200">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 pl-1">
-                  Nhập tên ngân hàng khác <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ví dụ: Shinhan Bank, HSBC..."
-                  value={customBank}
-                  onChange={(e) => setCustomBank(e.target.value)}
-                  className="w-full bg-slate-900 border border-white/10 rounded-xl p-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all"
-                />
-              </div>
-            )}
-
-            {/* Account Number */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 pl-1">
-                Số tài khoản <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                placeholder="Nhập số tài khoản..."
-                value={accountNumber}
-                onChange={(e) => setAccountNumber(e.target.value.replace(/[^a-zA-Z0-9]/g, ''))}
-                className="w-full bg-slate-900 border border-white/10 rounded-xl p-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all"
-              />
-              {errors.accountNumber && <span className="text-[10px] text-rose-500 pl-1">{errors.accountNumber}</span>}
-            </div>
-
-            {/* Account Holder Name */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 pl-1">
-                Tên chủ tài khoản (Không dấu) <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                placeholder="Ví dụ: NGUYEN VAN A"
-                value={accountHolder}
-                onChange={handleAccountHolderChange}
-                className="w-full bg-slate-900 border border-white/10 rounded-xl p-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all uppercase"
-              />
-              {errors.accountHolder && <span className="text-[10px] text-rose-500 pl-1">{errors.accountHolder}</span>}
-            </div>
-          </div>
-
-          {/* Reason Field */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 pl-1">
-              Lý do hoàn tiền <span className="text-rose-500">*</span>
-            </label>
-            <textarea
-              required
-              rows="2"
-              placeholder="Vui lòng nhập lý do hoàn tiền cụ thể..."
-              value={refundReason}
-              onChange={(e) => onRefundReasonChange(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white/10 transition-all resize-none leading-relaxed"
-            />
-            {errors.refundReason && <span className="text-[10px] text-rose-500 pl-1">{errors.refundReason}</span>}
-          </div>
-
-          <div className="flex justify-end gap-3 mt-2">
+    <BaseModal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="sm"
+      title="Yêu cầu hoàn tiền"
+      description="Quản trị viên sẽ xem xét và chuyển khoản hoàn tiền thủ công cho bạn."
+      disableClose={isSubmitting}
+      footer={(
+        <>
+          <span className="text-[11px] text-neutral-500">Kiểm tra kỹ số tài khoản trước khi gửi</span>
+          <div>
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-5 py-2.5 bg-white/5 hover:bg-white/10 rounded-xl text-xs font-bold text-gray-400 hover:text-white transition-all cursor-pointer"
+              className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Hủy bỏ
             </button>
             <button
               type="submit"
+              form={formId}
               disabled={isSubmitting}
-              className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all active:scale-95 cursor-pointer shadow-[0_0_15px_rgba(217,119,6,0.4)]"
+              className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSubmitting ? 'Đang gửi...' : 'Gửi yêu cầu'}
+              {isSubmitting ? 'Đang gửi…' : 'Gửi yêu cầu'}
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+        </>
+      )}
+    >
+      <form id={formId} onSubmit={handleFormSubmit} className="flex flex-col gap-4">
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium leading-relaxed text-amber-900">
+          <Landmark className="mt-0.5 shrink-0 text-amber-700" size={16} />
+          <span>Yêu cầu này sẽ được chuyển tới quản trị viên để đối chiếu và hoàn tiền qua ngân hàng.</span>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-700">
+            Thông tin tài khoản nhận tiền
+          </h4>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[11px] font-semibold text-neutral-600">
+              Ngân hàng <span className="text-red-600">*</span>
+            </label>
+            <select
+              value={selectedBank}
+              onChange={handleBankChange}
+              className="w-full rounded-lg border border-neutral-300 bg-white p-2.5 text-sm text-neutral-900 transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100"
+            >
+              <option value="">-- Chọn ngân hàng --</option>
+              {POPULAR_BANKS.map((b) => (
+                <option key={b.code} value={b.code === 'OTHER' ? 'OTHER' : b.name}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            {errors.bank && <span className="text-[11px] text-red-600">{errors.bank}</span>}
+          </div>
+
+          {selectedBank === 'OTHER' && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[11px] font-semibold text-neutral-600">
+                Nhập tên ngân hàng khác <span className="text-red-600">*</span>
+              </label>
+              <input
+                type="text"
+                placeholder="Ví dụ: Shinhan Bank, HSBC..."
+                value={customBank}
+                onChange={(e) => setCustomBank(e.target.value)}
+                className="w-full rounded-lg border border-neutral-300 bg-white p-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100"
+              />
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[11px] font-semibold text-neutral-600">
+              Số tài khoản <span className="text-red-600">*</span>
+            </label>
+            <input
+              type="text"
+              placeholder="Nhập số tài khoản..."
+              value={accountNumber}
+              onChange={(e) => setAccountNumber(e.target.value.replace(/[^a-zA-Z0-9]/g, ''))}
+              className="w-full rounded-lg border border-neutral-300 bg-white p-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100"
+            />
+            {errors.accountNumber && <span className="text-[11px] text-red-600">{errors.accountNumber}</span>}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[11px] font-semibold text-neutral-600">
+              Tên chủ tài khoản (Không dấu) <span className="text-red-600">*</span>
+            </label>
+            <input
+              type="text"
+              placeholder="Ví dụ: NGUYEN VAN A"
+              value={accountHolder}
+              onChange={handleAccountHolderChange}
+              className="w-full rounded-lg border border-neutral-300 bg-white p-2.5 text-sm uppercase text-neutral-900 placeholder:text-neutral-400 transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100"
+            />
+            {errors.accountHolder && <span className="text-[11px] text-red-600">{errors.accountHolder}</span>}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[11px] font-semibold text-neutral-600">
+            Lý do hoàn tiền <span className="text-red-600">*</span>
+          </label>
+          <textarea
+            required
+            rows="2"
+            placeholder="Vui lòng nhập lý do hoàn tiền cụ thể..."
+            value={refundReason}
+            onChange={(e) => onRefundReasonChange(e.target.value)}
+            className="w-full resize-none rounded-lg border border-neutral-300 bg-white p-2.5 text-sm leading-relaxed text-neutral-900 placeholder:text-neutral-400 transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100"
+          />
+          {errors.refundReason && <span className="text-[11px] text-red-600">{errors.refundReason}</span>}
+        </div>
+      </form>
+    </BaseModal>
   );
 };
 

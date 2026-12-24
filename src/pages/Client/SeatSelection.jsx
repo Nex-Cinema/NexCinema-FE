@@ -1,37 +1,37 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Box, ChevronLeft, ChevronRight, Clock, Grid2x2, MonitorPlay, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSeatMap, holdSeats } from '../../api/bookingApi';
 import { CinemaSeat, SeatLegend } from '../../components/Seats/SeatVisuals';
-import SeatMap3D from '../../components/Seats/SeatMap3D';
 import {
   applySeatStatusDelta,
   splitConflictingSelectedSeats,
   useShowtimeSeatRealtime,
 } from '../../hooks/useShowtimeSeatRealtime';
 import { formatVND } from '../../utils/formatHelper';
+import { isAislePosition, parseSeatMapStructure } from '../../utils/seatMapHelper';
+import { getSeat3DId } from '../../utils/seatMap3DHelper';
 
-const parseStructure = (value) => {
-  if (!value) return null;
-  try { return typeof value === 'string' ? JSON.parse(value) : value; } catch { return null; }
-};
-
-const isAislePosition = (structure, rowIndex, columnIndex) => {
-  if (!structure?.aisles) return false;
-  if (structure.aisles.cols?.includes(columnIndex + 1) || structure.aisles.rows?.includes(rowIndex + 1)) return true;
-  const customRow = structure.aisles.custom?.find((item) => item.row === rowIndex);
-  return Boolean(customRow?.cols?.includes(columnIndex) || customRow?.cols?.includes(columnIndex + 1));
-};
+const SeatMap3D = lazy(() => import('../../components/Seats/SeatMap3D'));
 
 const getSeatState = (seat) => {
-  if (seat.TrangThai === 'DA_DAT') return 'sold';
-  if (seat.TrangThai === 'DANG_GIU') return 'held';
-  if (seat.TrangThai === 'BAO_TRI') return 'locked';
-  return 'available';
+  if (seat?.TrangThai === 'DA_DAT') return 'sold';
+  if (seat?.TrangThai === 'DANG_GIU') return 'held';
+  if (seat?.TrangThai === 'TRONG' && seat?.MaGheSuatChieu) return 'available';
+  return 'locked';
 };
 
 const getSeatCapacity = (seat) => Math.max(1, Number(seat?.SucChua) || 1);
+
+const filterSelectableSeats = (currentSeats, seatMapResult) => {
+  const validIds = new Set(
+    (seatMapResult?.Ghe || [])
+      .filter((seat) => seat?.TrangThai === 'TRONG' && Boolean(seat?.MaGheSuatChieu))
+      .map((seat) => seat.MaGheSuatChieu),
+  );
+  return currentSeats.filter((seat) => validIds.has(seat.MaGheSuatChieu));
+};
 
 const SeatMap = ({ data, selectedSeats, onSeatClick }) => {
   const { rows, totalColumns, structure } = useMemo(() => {
@@ -45,7 +45,7 @@ const SeatMap = ({ data, selectedSeats, onSeatClick }) => {
     return {
       rows: Object.entries(grouped).sort(([a], [b]) => a.localeCompare(b)),
       totalColumns: data.SoDoGhe.TongCot,
-      structure: parseStructure(data.SoDoGhe.CauTruc),
+      structure: parseSeatMapStructure(data.SoDoGhe.CauTruc),
     };
   }, [data]);
 
@@ -71,8 +71,10 @@ const SeatMap = ({ data, selectedSeats, onSeatClick }) => {
               if (coveringSeat) return null;
               if (!seat || isAislePosition(structure, rowIndex, columnIndex)) return <span key={`${rowName}-${columnIndex}`} className="h-11 w-11 shrink-0" />;
               const state = getSeatState(seat);
-              const selected = selectedSeats.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu);
-              return <CinemaSeat key={seat.MaGheSuatChieu} label={seat.TenGhe} typeName={seat.TenLoaiGhe} state={state} selected={selected} disabled={state !== 'available'} onClick={() => onSeatClick(seat)} title={`${seat.TenGhe} · ${seat.TenLoaiGhe} · ${getSeatCapacity(seat)} người · ${seat.GiaVeTinhToan.toLocaleString('vi-VN')} đ`} />;
+              const seatKey = getSeat3DId(seat, rowName, columnIndex + 1);
+              const selected = Boolean(seat.MaGheSuatChieu) && selectedSeats.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu);
+              const statusNote = state === 'locked' ? ' · Đang bảo trì' : '';
+              return <CinemaSeat key={seatKey} label={seat.TenGhe} typeName={seat.TenLoaiGhe} state={state} selected={selected} disabled={state !== 'available'} onClick={() => onSeatClick(seat)} title={`${seat.TenGhe} · ${seat.TenLoaiGhe} · ${getSeatCapacity(seat)} người · ${seat.GiaVeTinhToan.toLocaleString('vi-VN')} đ${statusNote}`} />;
             })}
             <span className="w-8 text-center font-mono text-[11px] font-black text-slate-400">{rowName}</span>
           </div>
@@ -93,6 +95,12 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
   const [viewMode, setViewMode] = useState('3d');
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const lastShowtimeId = useRef('');
+  const isHoldingRef = useRef(false);
+  const selectedSeatsRef = useRef(selectedSeats);
+
+  useEffect(() => {
+    selectedSeatsRef.current = selectedSeats;
+  }, [selectedSeats]);
   const currentSlot = availableSlots[selectedSlotIndex];
   const showtimeId = currentSlot?.MaSuatChieu || currentSlot?.showId || '';
   const missingShowtimeError = 'Không tìm thấy suất chiếu hợp lệ. Vui lòng quay lại và chọn lại suất chiếu.';
@@ -114,6 +122,8 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
         if (lastShowtimeId.current !== showtimeId) {
           setSelectedSeats([]);
           lastShowtimeId.current = showtimeId;
+        } else {
+          setSelectedSeats((current) => filterSelectableSeats(current, result));
         }
       } catch (error) {
         if (abortController.signal.aborted) return;
@@ -135,14 +145,14 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
     if (!Array.isArray(updatedSeats) || updatedSeats.length === 0) return;
 
     setSeatMapData((current) => applySeatStatusDelta(current, updatedSeats));
-    setSelectedSeats((current) => {
-      const { remainingSeats, removedSeats } = splitConflictingSelectedSeats(current, updatedSeats);
-      if (removedSeats.length > 0) {
-        const labels = removedSeats.map((item) => item.TenGhe).join(', ');
-        toast.error(`Ghế ${labels} vừa được người khác giữ hoặc đặt.`);
-      }
-      return removedSeats.length > 0 ? remainingSeats : current;
-    });
+    if (isHoldingRef.current) return;
+
+    const { remainingSeats, removedSeats } = splitConflictingSelectedSeats(selectedSeatsRef.current, updatedSeats);
+    if (removedSeats.length > 0) {
+      setSelectedSeats(remainingSeats);
+      const labels = removedSeats.map((item) => item.TenGhe).join(', ');
+      toast.error(`Ghế ${labels} vừa được người khác giữ, đặt hoặc chuyển sang bảo trì.`);
+    }
   }, []);
 
   const handleSocketReconnect = useCallback(() => {
@@ -155,7 +165,7 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
   });
 
   const handleSeatClick = useCallback((seat) => {
-    if (seat.TrangThai !== 'TRONG') return;
+    if (seat?.TrangThai !== 'TRONG' || !seat?.MaGheSuatChieu) return;
     setSelectedSeats((current) => current.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu)
       ? current.filter((item) => item.MaGheSuatChieu !== seat.MaGheSuatChieu)
       : [...current, seat]);
@@ -184,6 +194,7 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
     }
     if (!showtimeId) return toast.error('Không tìm thấy thông tin suất chiếu.');
     try {
+      isHoldingRef.current = true;
       setIsHolding(true);
       const seatIds = selectedSeats.map((seat) => seat.MaGheSuatChieu);
       await holdSeats(showtimeId, seatIds);
@@ -194,8 +205,15 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
         navigate('/login', { state: { from: `/movie/${currentSlot?.MaPhim}` } });
       } else if (error.response?.status === 403) toast.error('Tài khoản không có quyền giữ ghế');
       else toast.error(error.response?.data?.message || error.message || 'Giữ ghế thất bại, vui lòng chọn ghế khác.');
-      try { setSeatMapData(await getSeatMap(showtimeId)); } catch (reloadError) { console.error('Error reloading seat map:', reloadError); }
-    } finally { setIsHolding(false); }
+      try {
+        const refreshed = await getSeatMap(showtimeId);
+        setSeatMapData(refreshed);
+        setSelectedSeats((current) => filterSelectableSeats(current, refreshed));
+      } catch (reloadError) { console.error('Error reloading seat map:', reloadError); }
+    } finally {
+      isHoldingRef.current = false;
+      setIsHolding(false);
+    }
   };
 
   return (
@@ -265,13 +283,15 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
               </div>
             </div>
           ) : viewMode === '3d' && !webglUnavailable ? (
-            <SeatMap3D
-              data={seatMapData}
-              selectedSeats={selectedSeats}
-              moviePoster={movie?.backdrop_path || movie?.poster_path || movie?.HinhAnh || ''}
-              onSeatClick={handleSeatClick}
-              onWebGLUnavailable={handleWebGLUnavailable}
-            />
+            <Suspense fallback={<div className="grid h-full min-h-48 place-items-center text-center"><div><span className="mx-auto block size-8 animate-spin rounded-full border-2 border-red-100 border-t-(--client-primary)" /><p className="mt-3 text-xs font-semibold text-neutral-500">Đang khởi tạo sơ đồ 3D…</p></div></div>}>
+              <SeatMap3D
+                data={seatMapData}
+                selectedSeats={selectedSeats}
+                moviePoster={movie?.backdrop_path || movie?.poster_path || movie?.HinhAnh || ''}
+                onSeatClick={handleSeatClick}
+                onWebGLUnavailable={handleWebGLUnavailable}
+              />
+            </Suspense>
           ) : (
             <div className="mx-auto flex min-h-full w-fit min-w-full items-center justify-center">
               <div className="relative overflow-hidden rounded-[26px] bg-[linear-gradient(180deg,#fff_0%,#f8fafc_100%)] px-3 pb-5 pt-14 ring-1 ring-slate-200/80 shadow-[inset_0_1px_0_white,0_18px_45px_rgba(15,23,42,.08)] sm:px-8">

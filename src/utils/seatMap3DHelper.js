@@ -22,8 +22,11 @@ export const SEAT_3D_PALETTE = Object.freeze({
   selected: { fill: 0xd71920, accent: 0x991b1b, text: '#FFFFFF' },
   sold: { fill: 0xcbd5e1, accent: 0x64748b, text: '#334155' },
   held: { fill: 0xcffafe, accent: 0x0891b2, text: '#155E75' },
-  maintenance: { fill: 0xe5e7eb, accent: 0x9ca3af, text: '#4B5563' },
+  maintenance: { fill: 0x9ca3af, accent: 0x6b7280, text: '#374151' },
 });
+
+export const getSeat3DId = (seat, rowName = '', colNumber = '') =>
+  seat?.MaGheSuatChieu || seat?.MaGhe || `${rowName}-${colNumber}`;
 
 /**
  * Xác định nhóm ghế từ tên loại ghế.
@@ -51,8 +54,8 @@ export const getSeat3DKind = (typeName = '') => {
 export const getSeat3DState = (seat) => {
   if (seat?.TrangThai === 'DA_DAT') return 'sold';
   if (seat?.TrangThai === 'DANG_GIU') return 'held';
-  if (seat?.TrangThai === 'BAO_TRI') return 'maintenance';
-  return 'available';
+  if (seat?.TrangThai === 'TRONG' && seat?.MaGheSuatChieu) return 'available';
+  return 'maintenance';
 };
 
 /**
@@ -66,9 +69,10 @@ export const getSeat3DVisualState = (seat, isSelected, isHovered = false) => {
   const kind = getSeat3DKind(seat?.TenLoaiGhe);
   const state = getSeat3DState(seat);
   const selectable = state === 'available';
+  const activeSelected = isSelected && selectable;
 
   let palette = SEAT_3D_PALETTE[kind];
-  if (isSelected) {
+  if (activeSelected) {
     palette = SEAT_3D_PALETTE.selected;
   } else if (state === 'sold') {
     palette = SEAT_3D_PALETTE.sold;
@@ -83,8 +87,8 @@ export const getSeat3DVisualState = (seat, isSelected, isHovered = false) => {
     state,
     palette,
     selectable,
-    elevationY: isSelected ? 0.14 : (isHovered && selectable ? 0.07 : 0),
-    scale: isSelected ? 1.03 : (isHovered && selectable ? 1.02 : 1),
+    elevationY: activeSelected ? 0.14 : (isHovered && selectable ? 0.07 : 0),
+    scale: activeSelected ? 1.03 : (isHovered && selectable ? 1.02 : 1),
   };
 };
 
@@ -173,7 +177,7 @@ export const buildSeatMap3DLayout = (data) => {
       const x = (centerCol - halfCols) * colSpacing;
 
       seats.push({
-        id: seat.MaGheSuatChieu,
+        id: getSeat3DId(seat, rowName, colNumber),
         seat,
         label: seat.TenGhe,
         rowName,
