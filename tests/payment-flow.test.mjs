@@ -161,7 +161,8 @@ describe('paymentFlowHelper', () => {
     assert.match(seatSelection, /ThoiGianGiuGhe/);
     assert.match(seatSelection, /onConfirmBooking\(selectedSeats, totalAmount, seatIds, showtimeId, holdExpiresAt\)/);
     assert.match(seatSelection, /seatMapData\?\.ThoiGianGiuGhePhut/);
-    assert.match(seatSelection, /\{holdDurationMinutes\} phút/);
+    assert.match(seatSelection, /showLoading && !seatMapData/);
+    assert.match(seatSelection, /\$\{holdDurationMinutes\} phút/);
     assert.doesNotMatch(seatSelection, />10 phút<\/strong>/);
   });
 });
