@@ -1,30 +1,37 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Clock, MonitorPlay } from 'lucide-react';
+import { Box, ChevronLeft, ChevronRight, Clock, Grid2x2, MonitorPlay, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSeatMap, holdSeats } from '../../api/bookingApi';
 import { CinemaSeat, SeatLegend } from '../../components/Seats/SeatVisuals';
+import {
+  applySeatStatusDelta,
+  splitConflictingSelectedSeats,
+  useShowtimeSeatRealtime,
+} from '../../hooks/useShowtimeSeatRealtime';
 import { formatVND } from '../../utils/formatHelper';
+import { isAislePosition, parseSeatMapStructure } from '../../utils/seatMapHelper';
+import { getSeat3DId } from '../../utils/seatMap3DHelper';
 
-const parseStructure = (value) => {
-  if (!value) return null;
-  try { return typeof value === 'string' ? JSON.parse(value) : value; } catch { return null; }
-};
-
-const isAislePosition = (structure, rowIndex, columnIndex) => {
-  if (!structure?.aisles) return false;
-  if (structure.aisles.cols?.includes(columnIndex + 1) || structure.aisles.rows?.includes(rowIndex + 1)) return true;
-  const customRow = structure.aisles.custom?.find((item) => item.row === rowIndex);
-  return Boolean(customRow?.cols?.includes(columnIndex) || customRow?.cols?.includes(columnIndex + 1));
-};
+const SeatMap3D = lazy(() => import('../../components/Seats/SeatMap3D'));
 
 const getSeatState = (seat) => {
-  if (seat.TrangThai === 'DA_DAT') return 'sold';
-  if (seat.TrangThai === 'DANG_GIU') return 'held';
-  return 'available';
+  if (seat?.TrangThai === 'DA_DAT') return 'sold';
+  if (seat?.TrangThai === 'DANG_GIU') return 'held';
+  if (seat?.TrangThai === 'TRONG' && seat?.MaGheSuatChieu) return 'available';
+  return 'locked';
 };
 
 const getSeatCapacity = (seat) => Math.max(1, Number(seat?.SucChua) || 1);
+
+const filterSelectableSeats = (currentSeats, seatMapResult) => {
+  const validIds = new Set(
+    (seatMapResult?.Ghe || [])
+      .filter((seat) => seat?.TrangThai === 'TRONG' && Boolean(seat?.MaGheSuatChieu))
+      .map((seat) => seat.MaGheSuatChieu),
+  );
+  return currentSeats.filter((seat) => validIds.has(seat.MaGheSuatChieu));
+};
 
 const SeatMap = ({ data, selectedSeats, onSeatClick }) => {
   const { rows, totalColumns, structure } = useMemo(() => {
@@ -38,7 +45,7 @@ const SeatMap = ({ data, selectedSeats, onSeatClick }) => {
     return {
       rows: Object.entries(grouped).sort(([a], [b]) => a.localeCompare(b)),
       totalColumns: data.SoDoGhe.TongCot,
-      structure: parseStructure(data.SoDoGhe.CauTruc),
+      structure: parseSeatMapStructure(data.SoDoGhe.CauTruc),
     };
   }, [data]);
 
@@ -64,8 +71,10 @@ const SeatMap = ({ data, selectedSeats, onSeatClick }) => {
               if (coveringSeat) return null;
               if (!seat || isAislePosition(structure, rowIndex, columnIndex)) return <span key={`${rowName}-${columnIndex}`} className="h-11 w-11 shrink-0" />;
               const state = getSeatState(seat);
-              const selected = selectedSeats.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu);
-              return <CinemaSeat key={seat.MaGheSuatChieu} label={seat.TenGhe} typeName={seat.TenLoaiGhe} state={state} selected={selected} disabled={state !== 'available'} onClick={() => onSeatClick(seat)} title={`${seat.TenGhe} · ${seat.TenLoaiGhe} · ${getSeatCapacity(seat)} người · ${seat.GiaVeTinhToan.toLocaleString('vi-VN')} đ`} />;
+              const seatKey = getSeat3DId(seat, rowName, columnIndex + 1);
+              const selected = Boolean(seat.MaGheSuatChieu) && selectedSeats.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu);
+              const statusNote = state === 'locked' ? ' · Đang bảo trì' : '';
+              return <CinemaSeat key={seatKey} label={seat.TenGhe} typeName={seat.TenLoaiGhe} state={state} selected={selected} disabled={state !== 'available'} onClick={() => onSeatClick(seat)} title={`${seat.TenGhe} · ${seat.TenLoaiGhe} · ${getSeatCapacity(seat)} người · ${seat.GiaVeTinhToan.toLocaleString('vi-VN')} đ${statusNote}`} />;
             })}
             <span className="w-8 text-center font-mono text-[11px] font-black text-slate-400">{rowName}</span>
           </div>
@@ -75,7 +84,7 @@ const SeatMap = ({ data, selectedSeats, onSeatClick }) => {
   );
 };
 
-const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex, onBack, formatTime, onConfirmBooking, shouldReloadSeatMap }) => {
+const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSlotIndex, onBack, formatTime, onConfirmBooking, shouldReloadSeatMap }) => {
   const navigate = useNavigate();
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [seatMapData, setSeatMapData] = useState(null);
@@ -83,7 +92,15 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
   const [loadError, setLoadError] = useState('');
   const [reloadRequest, setReloadRequest] = useState(0);
   const [isHolding, setIsHolding] = useState(false);
+  const [viewMode, setViewMode] = useState('3d');
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const lastShowtimeId = useRef('');
+  const isHoldingRef = useRef(false);
+  const selectedSeatsRef = useRef(selectedSeats);
+
+  useEffect(() => {
+    selectedSeatsRef.current = selectedSeats;
+  }, [selectedSeats]);
   const currentSlot = availableSlots[selectedSlotIndex];
   const showtimeId = currentSlot?.MaSuatChieu || currentSlot?.showId || '';
   const missingShowtimeError = 'Không tìm thấy suất chiếu hợp lệ. Vui lòng quay lại và chọn lại suất chiếu.';
@@ -105,6 +122,8 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
         if (lastShowtimeId.current !== showtimeId) {
           setSelectedSeats([]);
           lastShowtimeId.current = showtimeId;
+        } else {
+          setSelectedSeats((current) => filterSelectableSeats(current, result));
         }
       } catch (error) {
         if (abortController.signal.aborted) return;
@@ -121,12 +140,50 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
     return () => abortController.abort();
   }, [reloadRequest, shouldReloadSeatMap, showtimeId]);
 
-  const handleSeatClick = (seat) => {
-    if (seat.TrangThai !== 'TRONG') return;
+  const handleSeatsUpdated = useCallback((payload) => {
+    const updatedSeats = payload?.seats;
+    if (!Array.isArray(updatedSeats) || updatedSeats.length === 0) return;
+
+    setSeatMapData((current) => applySeatStatusDelta(current, updatedSeats));
+    if (isHoldingRef.current) return;
+
+    const { remainingSeats, removedSeats } = splitConflictingSelectedSeats(selectedSeatsRef.current, updatedSeats);
+    if (removedSeats.length > 0) {
+      setSelectedSeats(remainingSeats);
+      const labels = removedSeats.map((item) => item.TenGhe).join(', ');
+      toast.error(`Ghế ${labels} vừa được người khác giữ, đặt hoặc chuyển sang bảo trì.`);
+    }
+  }, []);
+
+  const handleSocketReconnect = useCallback(() => {
+    setReloadRequest((value) => value + 1);
+  }, []);
+
+  const { connectionState } = useShowtimeSeatRealtime(showtimeId, {
+    onSeatsUpdated: handleSeatsUpdated,
+    onReconnect: handleSocketReconnect,
+  });
+
+  const handleSeatClick = useCallback((seat) => {
+    if (seat?.TrangThai !== 'TRONG' || !seat?.MaGheSuatChieu) return;
     setSelectedSeats((current) => current.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu)
       ? current.filter((item) => item.MaGheSuatChieu !== seat.MaGheSuatChieu)
       : [...current, seat]);
-  };
+  }, []);
+
+  const handleRemoveSeat = useCallback((seatId) => {
+    setSelectedSeats((current) => current.filter((item) => item.MaGheSuatChieu !== seatId));
+  }, []);
+
+  const handleClearSeats = useCallback(() => {
+    setSelectedSeats([]);
+  }, []);
+
+  const handleWebGLUnavailable = useCallback(() => {
+    setWebglUnavailable(true);
+    setViewMode('2d');
+    toast.error('Trình duyệt không hỗ trợ WebGL, đã chuyển sang sơ đồ 2D.');
+  }, []);
 
   const handleConfirm = async () => {
     if (!selectedSeats.length) return;
@@ -137,6 +194,7 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
     }
     if (!showtimeId) return toast.error('Không tìm thấy thông tin suất chiếu.');
     try {
+      isHoldingRef.current = true;
       setIsHolding(true);
       const seatIds = selectedSeats.map((seat) => seat.MaGheSuatChieu);
       await holdSeats(showtimeId, seatIds);
@@ -147,13 +205,20 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
         navigate('/login', { state: { from: `/movie/${currentSlot?.MaPhim}` } });
       } else if (error.response?.status === 403) toast.error('Tài khoản không có quyền giữ ghế');
       else toast.error(error.response?.data?.message || error.message || 'Giữ ghế thất bại, vui lòng chọn ghế khác.');
-      try { setSeatMapData(await getSeatMap(showtimeId)); } catch (reloadError) { console.error('Error reloading seat map:', reloadError); }
-    } finally { setIsHolding(false); }
+      try {
+        const refreshed = await getSeatMap(showtimeId);
+        setSeatMapData(refreshed);
+        setSelectedSeats((current) => filterSelectableSeats(current, refreshed));
+      } catch (reloadError) { console.error('Error reloading seat map:', reloadError); }
+    } finally {
+      isHoldingRef.current = false;
+      setIsHolding(false);
+    }
   };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto lg:grid-cols-[250px_minmax(0,1fr)] lg:overflow-hidden">
-      <aside className="flex min-h-fit flex-col overflow-visible rounded-2xl bg-white p-4 text-left shadow-sm ring-1 ring-black/5 lg:min-h-0 lg:overflow-hidden">
+    <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-[210px_minmax(0,1fr)] lg:overflow-hidden">
+      <aside className="flex min-h-fit flex-col overflow-visible rounded-2xl bg-white p-3.5 text-left shadow-sm ring-1 ring-black/5 lg:min-h-0 lg:overflow-hidden">
         <button onClick={onBack} className="mb-3 flex items-center gap-1 text-xs font-semibold text-neutral-500 transition-colors hover:text-neutral-950"><ChevronLeft size={15} /> Quay lại chi tiết</button>
         <div className="mb-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-xs font-semibold text-neutral-600">
           <Clock size={15} className="text-(--client-primary)" /><span className="flex-1">Hạn thanh toán</span><strong className="rounded-full bg-white px-2 py-1 text-[10px] text-(--client-primary)">10 phút</strong>
@@ -168,13 +233,45 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
         </div>
       </aside>
 
-      <section className="grid min-h-[600px] grid-rows-[auto_auto_minmax(300px,1fr)_auto] overflow-hidden rounded-[28px] bg-white p-4 shadow-[0_18px_55px_rgba(23,23,23,.08)] ring-1 ring-black/5 lg:min-h-0 lg:p-5">
-        <div className="flex items-start justify-between gap-4">
-          <div><span className="text-[9px] font-bold uppercase tracking-[.2em] text-(--client-primary)">Bước 02</span><h1 className="text-xl font-extrabold tracking-tight text-neutral-950">Chọn ghế ngồi</h1></div>
-          <div className="text-right text-xs text-neutral-500"><strong className="block text-sm text-neutral-950">{formatTime(currentSlot?.GioChieu || currentSlot?.time)}</strong>{seatMapData?.SoDoGhe && <span>{seatMapData.SoDoGhe.TongHang} hàng · {seatMapData.SoDoGhe.TongCot} cột</span>}</div>
+      <section className="grid min-h-[640px] grid-rows-[auto_auto_minmax(420px,1fr)_auto] overflow-hidden rounded-[26px] bg-white p-3 shadow-[0_18px_55px_rgba(23,23,23,.08)] ring-1 ring-black/5 lg:min-h-0 lg:p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-[9px] font-bold uppercase tracking-[.2em] text-(--client-primary)">Bước 02</span>
+              {showtimeId && (
+                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${connectionState === 'connected' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                  <span className={`size-1.5 rounded-full ${connectionState === 'connected' ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
+                  {connectionState === 'connected' ? 'Trực tiếp' : 'Đang đồng bộ…'}
+                </span>
+              )}
+            </div>
+            <h1 className="text-xl font-extrabold tracking-tight text-neutral-950">Chọn ghế ngồi</h1>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="inline-flex items-center rounded-full border border-neutral-200 bg-neutral-50 p-0.5" role="group" aria-label="Chế độ xem sơ đồ ghế">
+              <button
+                type="button"
+                disabled={webglUnavailable}
+                onClick={() => setViewMode('3d')}
+                aria-pressed={viewMode === '3d' && !webglUnavailable}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition ${viewMode === '3d' && !webglUnavailable ? 'bg-(--client-primary) text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-950 disabled:cursor-not-allowed disabled:opacity-40'}`}
+              >
+                <Box size={13} /> 3D
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('2d')}
+                aria-pressed={viewMode === '2d' || webglUnavailable}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition ${viewMode === '2d' || webglUnavailable ? 'bg-(--client-primary) text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-950'}`}
+              >
+                <Grid2x2 size={13} /> 2D
+              </button>
+            </div>
+            <div className="text-right text-xs text-neutral-500"><strong className="block text-sm text-neutral-950">{formatTime(currentSlot?.GioChieu || currentSlot?.time)}</strong>{seatMapData?.SoDoGhe && <span>{seatMapData.SoDoGhe.TongHang} hàng · {seatMapData.SoDoGhe.TongCot} cột</span>}</div>
+          </div>
         </div>
-        <SeatLegend className="border-b border-neutral-100 py-3" />
-        <div className="min-h-0 overflow-auto py-3 custom-scrollbar">
+        <SeatLegend className="border-b border-neutral-100 py-2" />
+        <div className={`flex min-h-0 flex-col py-2 ${viewMode === '3d' && !webglUnavailable ? 'overflow-hidden' : 'overflow-auto custom-scrollbar'}`}>
           {showLoading ? (
             <div className="grid h-full min-h-48 place-items-center text-center"><div><span className="mx-auto block size-8 animate-spin rounded-full border-2 border-red-100 border-t-(--client-primary)" /><p className="mt-3 text-xs font-semibold text-neutral-500">Đang tải sơ đồ ghế…</p></div></div>
           ) : effectiveLoadError ? (
@@ -185,6 +282,16 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
                 {showtimeId && <button type="button" onClick={() => setReloadRequest((value) => value + 1)} className="mt-4 rounded-full border border-red-200 px-4 py-2 text-xs font-bold text-(--client-primary) transition-colors hover:bg-red-50">Thử lại</button>}
               </div>
             </div>
+          ) : viewMode === '3d' && !webglUnavailable ? (
+            <Suspense fallback={<div className="grid h-full min-h-48 place-items-center text-center"><div><span className="mx-auto block size-8 animate-spin rounded-full border-2 border-red-100 border-t-(--client-primary)" /><p className="mt-3 text-xs font-semibold text-neutral-500">Đang khởi tạo sơ đồ 3D…</p></div></div>}>
+              <SeatMap3D
+                data={seatMapData}
+                selectedSeats={selectedSeats}
+                moviePoster={movie?.backdrop_path || movie?.poster_path || movie?.HinhAnh || ''}
+                onSeatClick={handleSeatClick}
+                onWebGLUnavailable={handleWebGLUnavailable}
+              />
+            </Suspense>
           ) : (
             <div className="mx-auto flex min-h-full w-fit min-w-full items-center justify-center">
               <div className="relative overflow-hidden rounded-[26px] bg-[linear-gradient(180deg,#fff_0%,#f8fafc_100%)] px-3 pb-5 pt-14 ring-1 ring-slate-200/80 shadow-[inset_0_1px_0_white,0_18px_45px_rgba(15,23,42,.08)] sm:px-8">
@@ -199,9 +306,35 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
           )}
         </div>
         <div className="grid items-center gap-3 border-t border-neutral-100 pt-3 sm:grid-cols-[1fr_auto]">
-          <div className="grid min-w-0 grid-cols-3 gap-3 text-xs">
+          <div className="grid min-w-0 grid-cols-1 gap-3 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto]">
             <div><span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Suất chiếu</span><strong className="text-neutral-950">{formatTime(currentSlot?.GioChieu || currentSlot?.time)}</strong></div>
-            <div className="min-w-0"><span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Ghế đã chọn</span><strong className="block truncate text-neutral-950">{selectedSeats.length ? `${selectedSeats.map((seat) => seat.TenGhe).join(', ')} · ${selectedCapacity} người` : 'Chưa chọn'}</strong></div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Ghế đã chọn ({selectedCapacity} người)</span>
+                {selectedSeats.length > 1 && (
+                  <button type="button" onClick={handleClearSeats} className="text-[10px] font-semibold text-neutral-500 underline-offset-2 hover:text-(--client-primary) hover:underline">Bỏ chọn tất cả</button>
+                )}
+              </div>
+              {selectedSeats.length ? (
+                <div className="mt-1 flex max-h-14 flex-wrap items-center gap-1.5 overflow-y-auto pr-1">
+                  {selectedSeats.map((seat) => (
+                    <button
+                      key={seat.MaGheSuatChieu}
+                      type="button"
+                      onClick={() => handleRemoveSeat(seat.MaGheSuatChieu)}
+                      title={`Hủy chọn ghế ${seat.TenGhe}`}
+                      aria-label={`Hủy chọn ghế ${seat.TenGhe}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-(--client-primary) transition hover:bg-(--client-primary) hover:text-white"
+                    >
+                      <span>{seat.TenGhe}</span>
+                      <X size={11} />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <strong className="block text-neutral-950">Chưa chọn</strong>
+              )}
+            </div>
             <div><span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Tổng tiền</span><strong className="text-(--client-primary)">{formatVND(totalAmount)}</strong></div>
           </div>
           <button disabled={!selectedSeats.length || isHolding} onClick={handleConfirm} className="group flex h-11 items-center justify-center gap-3 rounded-full bg-(--client-primary) pl-5 pr-2 text-xs font-bold text-white transition-all duration-500 ease-[cubic-bezier(.32,.72,0,1)] enabled:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40">

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Route, Routes, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/Auth/ProtectedRoute';
 import { Toaster } from 'react-hot-toast';
@@ -15,6 +16,8 @@ import ForgotPassword from './pages/Auth/ForgotPassword';
 import ClientProfile from './pages/Client/Profile';
 import VNPayReturn from './pages/Client/VNPayReturn';
 import SystemErrorPage from './pages/SystemErrorPage';
+
+const SeatMap3DPreview = lazy(() => import('./pages/Client/SeatMap3DPreview'));
 
 // Admin Pages
 import Rooms from './pages/Admin/Rooms';
@@ -69,6 +72,16 @@ function App() {
           <Route path="/" element={<Home />} />
           <Route path="/movie/:id" element={<MovieDetails />} />
           <Route path="/booking/:showtimeId" element={<BookingEntry />} />
+          {import.meta.env.DEV && (
+            <Route
+              path="/seat-map-3d"
+              element={(
+                <Suspense fallback={null}>
+                  <SeatMap3DPreview />
+                </Suspense>
+              )}
+            />
+          )}
           <Route path="/movies/now-showing" element={<MoviesPage key="now" initialType="now" />} />
           <Route path="/movies/coming-soon" element={<MoviesPage key="soon" initialType="soon" />} />
 
