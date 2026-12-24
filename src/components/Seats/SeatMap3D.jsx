@@ -243,6 +243,8 @@ const SCREEN_SURFACE_FRAGMENT_SHADER = `
   uniform float uTime;
   uniform float uGlowIntensity;
   uniform float uOpacity;
+  uniform float uHasTexture;
+  uniform sampler2D uMap;
   varying vec2 vUv;
 
   void main() {
@@ -250,6 +252,13 @@ const SCREEN_SURFACE_FRAGMENT_SHADER = `
     float radial = length(centered * vec2(0.85, 1.0));
     float centerBoost = smoothstep(1.35, 0.0, radial);
     float pulse = 0.94 + 0.06 * sin(uTime * 1.8);
+
+    if (uHasTexture > 0.5) {
+      vec3 texColor = texture2D(uMap, vUv).rgb;
+      vec3 ambientTint = texColor * (0.04 + 0.06 * centerBoost) * uGlowIntensity * pulse;
+      gl_FragColor = vec4(texColor + ambientTint, uOpacity);
+      return;
+    }
 
     vec3 edgeColor = vec3(0.86, 0.89, 0.94);
     vec3 coreColor = vec3(1.0, 1.0, 1.0);
@@ -291,16 +300,37 @@ const SCREEN_HALO_FRAGMENT_SHADER = `
   }
 `;
 
-const bendGeometry = (geometry, radius) => {
-  const position = geometry.attributes.position;
-  for (let i = 0; i < position.count; i += 1) {
-    const x = position.getX(i);
-    const z = position.getZ(i);
-    position.setZ(i, z + (x * x) / (2 * radius));
+const DEFAULT_SCREEN_AMBIENT_HEX = 0xfff5f5;
+const DEFAULT_HALO_OUTER_HEX = 0xfca5a5;
+
+const extractDominantImageColor = (image) => {
+  try {
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = 16;
+    sampleCanvas.height = 16;
+    const ctx = sampleCanvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.drawImage(image, 0, 0, 16, 16);
+    const { data } = ctx.getImageData(0, 0, 16, 16);
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    const pixelCount = data.length / 4;
+    for (let i = 0; i < data.length; i += 4) {
+      r += data[i];
+      g += data[i + 1];
+      b += data[i + 2];
+    }
+    const color = new THREE.Color(r / (pixelCount * 255), g / (pixelCount * 255), b / (pixelCount * 255));
+    const hsl = { h: 0, s: 0, l: 0 };
+    color.getHSL(hsl);
+    // Giữ sắc màu đặc trưng nhưng nâng độ sáng vừa phải để ánh sáng ambient dịu mắt
+    color.setHSL(hsl.h, Math.min(1, hsl.s * 1.15), Math.min(0.74, Math.max(0.42, hsl.l)));
+    return color;
+  } catch {
+    return null;
   }
-  position.needsUpdate = true;
-  geometry.computeVertexNormals();
-  return geometry;
 };
 
 const buildSeatMeshGroup = (seatItem, sharedGeos, glowTexture, disposables) => {
@@ -535,7 +565,13 @@ const getSeatKindBadgeClass = (kind) => {
   return 'bg-slate-100 text-slate-700 border-slate-200';
 };
 
-const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => {
+const SeatMap3D = ({
+  data,
+  selectedSeats,
+  moviePoster = '',
+  onSeatClick,
+  onWebGLUnavailable,
+}) => {
   const wrapperRef = useRef(null);
   const containerRef = useRef(null);
   const sceneStateRef = useRef(null);
@@ -552,6 +588,7 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
   const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
   const [cursorStyle, setCursorStyle] = useState('grab');
   const lightingModeRef = useRef('light');
+  const screenPosterRef = useRef(moviePoster);
 
   const latestSelectedSeat = selectedSeats?.length ? selectedSeats[selectedSeats.length - 1] : null;
 
@@ -616,6 +653,11 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
     lightingModeRef.current = lightingMode;
     sceneStateRef.current?.applyLightingMode(lightingMode);
   }, [lightingMode]);
+
+  useEffect(() => {
+    screenPosterRef.current = moviePoster;
+    sceneStateRef.current?.updateScreenPoster(moviePoster);
+  }, [moviePoster]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -883,25 +925,94 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
       }
     });
 
-    // Màn hình chiếu cong nhẹ 3D nền trắng phát sáng bằng GLSL Shader (tự làm mờ khi xoay ra sau màn hình)
+    // Màn hình chiếu phẳng 3D hiển thị ảnh preview phim, fallback màn hình trắng GLSL Shader
     const screenMaterials = [];
     let screenFrameMesh = null;
     let screenShaderMat = null;
     let screenHaloShaderMat = null;
     let screenGlowLight = null;
+    let screenAmbientLight = null;
     let screenPlaneZ = null;
     let currentScreenOpacity = 1;
     let activeTheme = initialTheme;
+    let isDisposed = false;
+    let activeScreenTexture = null;
+    let posterRequestId = 0;
+
+    const getTargetScreenAmbientIntensity = () => (
+      activeTheme === LIGHTING_THEMES.cinema ? 0.34 : 0.18
+    );
+
+    const applyScreenAmbientColor = (color) => {
+      const nextColor = color || new THREE.Color(DEFAULT_SCREEN_AMBIENT_HEX);
+      const outerColor = color || new THREE.Color(DEFAULT_HALO_OUTER_HEX);
+      if (screenAmbientLight) {
+        screenAmbientLight.color.copy(nextColor);
+        screenAmbientLight.intensity = getTargetScreenAmbientIntensity() * currentScreenOpacity;
+      }
+      if (screenGlowLight) {
+        screenGlowLight.color.copy(nextColor);
+      }
+      if (screenHaloShaderMat) {
+        screenHaloShaderMat.uniforms.uInnerColor.value.copy(nextColor).lerp(new THREE.Color(0xffffff), 0.35);
+        screenHaloShaderMat.uniforms.uOuterColor.value.copy(outerColor);
+      }
+    };
+
+    const cleanupScreenTexture = () => {
+      if (activeScreenTexture) {
+        activeScreenTexture.dispose();
+        activeScreenTexture = null;
+      }
+    };
+
+    const setWhiteScreenFallback = () => {
+      cleanupScreenTexture();
+      applyScreenAmbientColor(null);
+      if (screenShaderMat) {
+        screenShaderMat.uniforms.uHasTexture.value = 0;
+        screenShaderMat.uniforms.uMap.value = null;
+      }
+    };
+
+    const applyScreenPoster = (posterUrl = '') => {
+      posterRequestId += 1;
+      const requestToken = posterRequestId;
+      cleanupScreenTexture();
+
+      if (!screenShaderMat) return;
+      if (!posterUrl) {
+        setWhiteScreenFallback();
+        return;
+      }
+
+      const img = new Image();
+      if (/^https?:/i.test(posterUrl)) {
+        img.crossOrigin = 'anonymous';
+      }
+      img.onload = () => {
+        if (isDisposed || requestToken !== posterRequestId || !screenShaderMat) return;
+        cleanupScreenTexture();
+        const tex = new THREE.Texture(img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        activeScreenTexture = tex;
+        screenShaderMat.uniforms.uMap.value = tex;
+        screenShaderMat.uniforms.uHasTexture.value = 1;
+        applyScreenAmbientColor(extractDominantImageColor(img));
+      };
+      img.onerror = () => {
+        if (isDisposed || requestToken !== posterRequestId) return;
+        setWhiteScreenFallback();
+      };
+      img.src = posterUrl;
+    };
 
     if (layout.screen) {
       const { width: sWidth, height: sHeight, position: sPos } = layout.screen;
-      const curveRadius = Math.max(sWidth * 2.1, 14);
       screenPlaneZ = sPos.z;
 
-      const frameGeo = bendGeometry(
-        new THREE.BoxGeometry(sWidth + 0.36, sHeight + 0.32, 0.16, 32, 1, 1),
-        curveRadius,
-      );
+      const frameGeo = new THREE.BoxGeometry(sWidth + 0.36, sHeight + 0.32, 0.16);
       const frameMat = new THREE.MeshStandardMaterial({
         color: 0x1e293b,
         roughness: 0.45,
@@ -917,7 +1028,7 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
       disposables.geometries.push(frameGeo);
       disposables.materials.push(frameMat);
 
-      const screenGeo = bendGeometry(new THREE.PlaneGeometry(sWidth, sHeight, 32, 1), curveRadius);
+      const screenGeo = new THREE.PlaneGeometry(sWidth, sHeight);
       const screenMat = new THREE.ShaderMaterial({
         vertexShader: SCREEN_SURFACE_VERTEX_SHADER,
         fragmentShader: SCREEN_SURFACE_FRAGMENT_SHADER,
@@ -925,6 +1036,8 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
           uTime: { value: 0 },
           uGlowIntensity: { value: initialTheme.screenEmissive },
           uOpacity: { value: 1 },
+          uHasTexture: { value: 0 },
+          uMap: { value: null },
         },
         transparent: true,
       });
@@ -935,8 +1048,8 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
       disposables.geometries.push(screenGeo);
       disposables.materials.push(screenMat);
 
-      // Quầng sáng SDF Shader ôm sát 4 cạnh màn hình chiếu cong
-      const haloGeo = bendGeometry(new THREE.PlaneGeometry(sWidth * 1.42, sHeight * 1.56, 32, 1), curveRadius);
+      // Quầng sáng SDF Shader ôm sát 4 cạnh màn hình chiếu phẳng
+      const haloGeo = new THREE.PlaneGeometry(sWidth * 1.42, sHeight * 1.56);
       const haloMat = new THREE.ShaderMaterial({
         vertexShader: SCREEN_SURFACE_VERTEX_SHADER,
         fragmentShader: SCREEN_HALO_FRAGMENT_SHADER,
@@ -958,15 +1071,17 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
       disposables.geometries.push(haloGeo);
       disposables.materials.push(haloMat);
 
-      screenGlowLight = new THREE.PointLight(0xfff5f5, initialTheme.screenLightIntensity, sWidth * 3.0, 1.35);
+      screenGlowLight = new THREE.PointLight(DEFAULT_SCREEN_AMBIENT_HEX, initialTheme.screenLightIntensity, sWidth * 3.0, 1.35);
       screenGlowLight.position.set(sPos.x, sPos.y * 0.9, sPos.z + 1.8);
       scene.add(screenGlowLight);
 
-      // Thanh nhấn đỏ NexCinema uốn cong dọc mép sân khấu dưới màn hình
-      const glowBarGeo = bendGeometry(
-        new THREE.BoxGeometry(sWidth * 0.78, 0.07, 0.1, 24, 1, 1),
-        curveRadius,
-      );
+      screenAmbientLight = new THREE.AmbientLight(DEFAULT_SCREEN_AMBIENT_HEX, getTargetScreenAmbientIntensity());
+      scene.add(screenAmbientLight);
+
+      applyScreenPoster(screenPosterRef.current);
+
+      // Thanh nhấn đỏ NexCinema dọc mép sân khấu dưới màn hình
+      const glowBarGeo = new THREE.BoxGeometry(sWidth * 0.78, 0.07, 0.1);
       const glowBarMat = new THREE.MeshBasicMaterial({
         color: 0xd71920,
         transparent: true,
@@ -1286,6 +1401,9 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
           if (screenGlowLight) {
             screenGlowLight.intensity = activeTheme.screenLightIntensity * currentScreenOpacity;
           }
+          if (screenAmbientLight) {
+            screenAmbientLight.intensity = getTargetScreenAmbientIntensity() * currentScreenOpacity;
+          }
         }
       }
 
@@ -1310,6 +1428,9 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
       seatGroups,
       disposables,
       spawnRipple,
+      updateScreenPoster: (posterUrl) => {
+        applyScreenPoster(posterUrl);
+      },
       applyLightingMode: (mode) => {
         const nextMode = mode === 'cinema' ? 'cinema' : 'light';
         activeTheme = LIGHTING_THEMES[nextMode];
@@ -1339,6 +1460,7 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
         if (screenShaderMat) screenShaderMat.uniforms.uGlowIntensity.value = activeTheme.screenEmissive;
         if (screenHaloShaderMat) screenHaloShaderMat.uniforms.uIntensity.value = activeTheme.screenBackGlowOpacity;
         if (screenGlowLight) screenGlowLight.intensity = activeTheme.screenLightIntensity * currentScreenOpacity;
+        if (screenAmbientLight) screenAmbientLight.intensity = getTargetScreenAmbientIntensity() * currentScreenOpacity;
       },
       moveToPreset: (preset) => {
         savedOverviewCamera = null;
@@ -1433,6 +1555,8 @@ const SeatMap3D = ({ data, selectedSeats, onSeatClick, onWebGLUnavailable }) => 
     };
 
     return () => {
+      isDisposed = true;
+      cleanupScreenTexture();
       window.cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
       controls.removeEventListener('start', handleControlStart);

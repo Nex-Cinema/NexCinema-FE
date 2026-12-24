@@ -9,6 +9,7 @@ let getCameraPresetPosition;
 let getSeat3DVisualState;
 let getSeatPovCamera;
 let SEAT_3D_PALETTE;
+let getYoutubeEmbedUrl;
 
 const sampleSeatMap = {
   SoDoGhe: {
@@ -41,6 +42,8 @@ before(async () => {
   getSeat3DVisualState = mod.getSeat3DVisualState;
   getSeatPovCamera = mod.getSeatPovCamera;
   SEAT_3D_PALETTE = mod.SEAT_3D_PALETTE;
+  const videoMod = await server.ssrLoadModule('/src/utils/video.js');
+  getYoutubeEmbedUrl = videoMod.getYoutubeEmbedUrl;
 });
 
 after(async () => {
@@ -138,4 +141,12 @@ test('getSeatPovCamera places camera at seat eye level aimed at the screen for 3
   assert.equal(pov.lookAt.x, layout.screen.position.x);
   assert.equal(pov.lookAt.y, layout.screen.position.y);
   assert.equal(pov.lookAt.z, layout.screen.position.z);
+});
+
+test('video helper converts YouTube URL to embed URL', () => {
+  assert.equal(
+    getYoutubeEmbedUrl('https://youtu.be/TcMBFSGVi1c'),
+    'https://www.youtube.com/embed/TcMBFSGVi1c?autoplay=1',
+  );
+  assert.equal(getYoutubeEmbedUrl(''), '');
 });

@@ -76,7 +76,7 @@ const SeatMap = ({ data, selectedSeats, onSeatClick }) => {
   );
 };
 
-const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex, onBack, formatTime, onConfirmBooking, shouldReloadSeatMap }) => {
+const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSlotIndex, onBack, formatTime, onConfirmBooking, shouldReloadSeatMap }) => {
   const navigate = useNavigate();
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [seatMapData, setSeatMapData] = useState(null);
@@ -227,6 +227,7 @@ const SeatSelection = ({ availableSlots, selectedSlotIndex, setSelectedSlotIndex
             <SeatMap3D
               data={seatMapData}
               selectedSeats={selectedSeats}
+              moviePoster={movie?.backdrop_path || movie?.poster_path || movie?.HinhAnh || ''}
               onSeatClick={handleSeatClick}
               onWebGLUnavailable={handleWebGLUnavailable}
             />

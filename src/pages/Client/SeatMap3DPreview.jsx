@@ -5,6 +5,7 @@ import SeatMap3D from '../../components/Seats/SeatMap3D';
 import { CinemaSeat, SeatLegend } from '../../components/Seats/SeatVisuals';
 import { isAislePosition, parseSeatMapStructure } from '../../utils/seatMapHelper';
 import { formatVND } from '../../utils/formatHelper';
+import demoPoster from '../../assets/mai.jpg';
 
 const buildDemoRoom = ({ rows, cols, structure, vipRows, coupleRow, soldLabels = [], heldLabels = [] }) => {
   const soldSet = new Set(soldLabels);
@@ -161,8 +162,14 @@ const PreviewSeatMap2D = ({ data, selectedSeats, onSeatClick }) => {
   );
 };
 
+const SCREEN_PREVIEW_MODES = [
+  { id: 'poster', label: 'Ảnh preview', poster: demoPoster },
+  { id: 'white', label: 'Màn trắng', poster: '' },
+];
+
 const SeatMap3DPreview = () => {
   const [presetId, setPresetId] = useState(ROOM_PRESETS[0].id);
+  const [screenModeId, setScreenModeId] = useState(SCREEN_PREVIEW_MODES[0].id);
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [viewMode, setViewMode] = useState('3d');
   const [webglUnavailable, setWebglUnavailable] = useState(false);
@@ -170,6 +177,10 @@ const SeatMap3DPreview = () => {
   const activePreset = useMemo(
     () => ROOM_PRESETS.find((item) => item.id === presetId) || ROOM_PRESETS[0],
     [presetId],
+  );
+  const activeScreenMode = useMemo(
+    () => SCREEN_PREVIEW_MODES.find((item) => item.id === screenModeId) || SCREEN_PREVIEW_MODES[0],
+    [screenModeId],
   );
 
   const totalAmount = selectedSeats.reduce((sum, seat) => sum + seat.GiaVeTinhToan, 0);
@@ -227,6 +238,19 @@ const SeatMap3DPreview = () => {
             </button>
           ))}
 
+          <div className="inline-flex items-center rounded-full border border-neutral-200 bg-neutral-50 p-0.5" role="group" aria-label="Chế độ màn hình chiếu">
+            {SCREEN_PREVIEW_MODES.map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setScreenModeId(mode.id)}
+                className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold transition ${screenModeId === mode.id ? 'bg-neutral-900 text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-950'}`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+
           <div className="inline-flex items-center rounded-full border border-neutral-200 bg-neutral-50 p-0.5" role="group" aria-label="Chế độ xem sơ đồ ghế">
             <button
               type="button"
@@ -257,6 +281,7 @@ const SeatMap3DPreview = () => {
             <SeatMap3D
               data={activePreset.data}
               selectedSeats={selectedSeats}
+              moviePoster={activeScreenMode.poster}
               onSeatClick={handleSeatClick}
               onWebGLUnavailable={handleWebGLUnavailable}
             />
