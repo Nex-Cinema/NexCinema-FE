@@ -1,5 +1,6 @@
 import BookingCard from './BookingCard';
 import { getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
+import { isUpcomingBooking } from '../../../utils/refundLifecycleHelper';
 
 /**
  * BookingHistoryTab — "Vé Sắp Xem" and "Lịch sử mua hàng" tabs.
@@ -15,17 +16,16 @@ const BookingHistoryTab = ({
   now,
   onViewDetail,
   onCancelBooking,
-  onRefundRequest,
   onReview,
 }) => {
   const upcomingTickets = bookings.filter(item => {
     const showtimeStart = getShowtimeStartFromBooking(item);
-    return item.TrangThai === 'DA_THANH_TOAN' && showtimeStart && showtimeStart >= now;
+    return isUpcomingBooking(item, showtimeStart, now);
   });
 
   const pastTickets = bookings.filter(item => {
     const showtimeStart = getShowtimeStartFromBooking(item);
-    return !showtimeStart || item.TrangThai !== 'DA_THANH_TOAN' || showtimeStart < now;
+    return !isUpcomingBooking(item, showtimeStart, now);
   });
 
   const list = activeTab === 'upcoming' ? upcomingTickets : pastTickets;
@@ -56,7 +56,6 @@ const BookingHistoryTab = ({
               activeTab={activeTab}
               onViewDetail={onViewDetail}
               onCancelBooking={onCancelBooking}
-              onRefundRequest={onRefundRequest}
               onReview={onReview}
             />
           ))}

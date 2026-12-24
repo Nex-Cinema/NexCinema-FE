@@ -117,7 +117,7 @@ const AdminSidebar = ({ isOpen = false, onClose }) => {
         message="Phiên làm việc hiện tại sẽ kết thúc. Bạn cần đăng nhập lại để tiếp tục quản trị."
         confirmText="Đăng xuất"
         cancelText="Ở lại"
-        variant="danger"
+        variant="info"
         isLoading={isLoggingOut}
         onConfirm={handleLogoutSubmit}
         onCancel={() => setIsConfirmOpen(false)}

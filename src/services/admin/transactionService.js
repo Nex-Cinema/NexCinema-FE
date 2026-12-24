@@ -1,5 +1,6 @@
 import axiosClient from '../../api/axiosClient';
 import { fetchAllPages } from './pagination';
+import { mapBookingsToTransactions } from '../../utils/adminTransactionHelper';
 
 const getBookings = () => fetchAllPages(
   (params) => axiosClient.get('/admin/giao-dich/phieu-dat', { params }),
@@ -8,87 +9,27 @@ const getBookings = () => fetchAllPages(
 const transactionService = {
   getTransactions: async () => {
     const items = await getBookings();
-
-    const txList = [];
-    items.forEach(p => {
-      const customerName = p.KhachHang?.TaiKhoan?.HoTen || p.TenKhachHangTaiQuay || 'Khách vãng lai';
-      const firstDetail = p.ChiTietDatVes?.[0];
-      const movieName = firstDetail?.GheSuatChieu?.SuatChieu?.Phim?.TenPhim || 'N/A';
-      const seatsList = p.ChiTietDatVes?.map(ct => {
-        const ghe = ct.GheSuatChieu?.Ghe;
-        return ghe ? `${ghe.ViTriDay}${ghe.ViTriCot}` : '';
-      }).filter(Boolean).join(', ') || 'N/A';
-
-      if (p.GiaoDichs && p.GiaoDichs.length > 0) {
-        p.GiaoDichs.forEach(gd => {
-          let displayStatus = 'Success';
-          if (gd.TrangThai === 'CHO_XU_LY') displayStatus = 'Pending';
-          if (gd.TrangThai === 'THAT_BAI') displayStatus = 'Failed';
-          if (gd.TrangThai === 'DA_HOAN_TIEN') displayStatus = 'Refunded';
-
-          txList.push({
-            MaGiaoDich: gd.MaGiaoDich,
-            MaPhieuDatVe: p.MaPhieuDat,
-            PhuongThuc: gd.PhuongThuc,
-            SoTien: parseFloat(gd.SoTien),
-            TrangThai: displayStatus,
-            NgayGiaoDich: gd.NgayGiaoDich ? new Date(gd.NgayGiaoDich).toISOString().replace('T', ' ').substring(0, 19) : '',
-            KhachHang: customerName,
-            Phim: movieName,
-            Ghe: seatsList,
-            GhiChu: gd.MaGiaoDichNgoai || ''
-          });
-        });
-      } else {
-        // Fallback for bookings without transaction records (e.g. cash bookings)
-        let displayStatus = 'Success';
-        if (p.TrangThai === 'DA_HUY') displayStatus = 'Refunded';
-        if (p.TrangThai === 'CHO_THANH_TOAN') displayStatus = 'Pending';
-
-        txList.push({
-          MaGiaoDich: `CASH_${p.MaPhieuDat}`,
-          MaPhieuDatVe: p.MaPhieuDat,
-          PhuongThuc: 'TIEN_MAT',
-          SoTien: parseFloat(p.TongTien),
-          TrangThai: displayStatus,
-          NgayGiaoDich: p.NgayTao ? new Date(p.NgayTao).toISOString().replace('T', ' ').substring(0, 19) : '',
-          KhachHang: customerName,
-          Phim: movieName,
-          Ghe: seatsList,
-          GhiChu: 'Thanh toán trực tiếp'
-        });
-      }
-    });
-
-    return txList;
+    return mapBookingsToTransactions(items);
   },
 
-  refundTransaction: async (maGiaoDich, reason) => {
-    if (maGiaoDich.startsWith('CASH_')) {
-      const maPhieuDat = maGiaoDich.replace('CASH_', '');
-      await axiosClient.patch(`/admin/giao-dich/phieu-dat/${maPhieuDat}/huy`);
-      return { success: true };
+  refundTransaction: async (maGiaoDich, reason, amount) => {
+    const parsedAmount = Number(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      throw new Error('Số tiền hoàn không hợp lệ.');
     }
-
-    // Resolve transaction amount by retrieving all receipts
-    const items = await getBookings();
-    
-    let targetGd = null;
-    for (const p of items) {
-      if (p.GiaoDichs) {
-        targetGd = p.GiaoDichs.find(g => g.MaGiaoDich === maGiaoDich);
-        if (targetGd) break;
-      }
-    }
-
-    const amount = targetGd ? parseFloat(targetGd.SoTien) : 0;
-
     await axiosClient.post(`/admin/giao-dich/${maGiaoDich}/hoan-tien`, {
-      SoTienHoan: amount,
-      LyDo: reason
+      SoTienHoan: parsedAmount,
+      LyDo: reason,
     });
-
     return { success: true };
+  },
+
+  cancelPendingBooking: async (maPhieuDat) => {
+    return axiosClient.patch(`/admin/giao-dich/phieu-dat/${maPhieuDat}/huy`);
+  },
+
+  reconcileTransaction: async (maGiaoDich) => {
+    return axiosClient.post(`/admin/giao-dich/${maGiaoDich}/doi-soat`);
   },
 
   getRefundRequests: async (params) => {
@@ -105,7 +46,7 @@ const transactionService = {
 
   rejectRefundRequest: async (maHoanTien, payload) => {
     return axiosClient.patch(`/admin/hoan-tien/${maHoanTien}/tu-choi`, payload);
-  }
+  },
 };
 
 export default transactionService;

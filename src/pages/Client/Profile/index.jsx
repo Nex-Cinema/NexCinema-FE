@@ -1,12 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Star, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
 import axiosClient from '../../../api/axiosClient';
 import { getCustomerProfile, updateCustomerProfile, changeCustomerPassword } from '../../../api/accountApi';
 import { getBookingHistory, getBookingDetail } from '../../../api/bookingHistoryApi';
-import { cancelBooking, requestRefund, getMyRefundRequests } from '../../../api/refundApi';
+import { cancelBooking, getMyRefundRequests } from '../../../api/refundApi';
 import { getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
+import { getLatestRefundForBooking, isUpcomingBooking } from '../../../utils/refundLifecycleHelper';
+import { getErrorMessage } from '../../../utils/toastHelper';
 
 // Sub-components
 import ProfileSidebar from './ProfileSidebar';
@@ -15,7 +17,6 @@ import BookingHistoryTab from './BookingHistoryTab';
 import BookingDetailModal from './BookingDetailModal';
 import RefundRequestsTab from './RefundRequestsTab';
 import CancelBookingModal from './CancelBookingModal';
-import RefundRequestModal from './RefundRequestModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 
 // ─────────────────────────────────────────────
@@ -79,22 +80,23 @@ const Profile = () => {
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
-  const [isRefundRequestOpen, setIsRefundRequestOpen] = useState(false);
-  const [refundReason, setRefundReason] = useState('');
-  const [isSubmittingRefund, setIsSubmittingRefund] = useState(false);
   const [selectedBookingId, setSelectedBookingId] = useState(null);
+  const isSubmittingCancelRef = useRef(false);
+  const selectedBookingIdRef = useRef(null);
 
   // ─── Computed ──────────────────────────────
   const now = new Date();
 
   const upcomingTickets = bookings.filter(item => {
     const s = getShowtimeStartFromBooking(item);
-    return item.TrangThai === 'DA_THANH_TOAN' && s && s >= now;
+    return isUpcomingBooking(item, s, now);
   });
   const pastTickets = bookings.filter(item => {
     const s = getShowtimeStartFromBooking(item);
-    return !s || item.TrangThai !== 'DA_THANH_TOAN' || s < now;
+    return !isUpcomingBooking(item, s, now);
   });
+  const selectedBookingRefund = getLatestRefundForBooking(refundRequests, selectedBookingId);
+  const isResubmitRefund = selectedBookingRefund?.TrangThai === 'TU_CHOI';
 
   // ─── Data fetching ──────────────────────────
   const fetchBookingsAndRefunds = async (showLoading = true) => {
@@ -169,6 +171,8 @@ const Profile = () => {
 
   // ─── Cancel booking ─────────────────────────
   const handleOpenCancelModal = (maPhieuDat) => {
+    setIsDetailOpen(false);
+    selectedBookingIdRef.current = maPhieuDat;
     setSelectedBookingId(maPhieuDat);
     setCancelReason('');
     setIsCancelModalOpen(true);
@@ -176,9 +180,11 @@ const Profile = () => {
 
   const handleCancelBookingSubmit = async (e, bankInfo) => {
     e.preventDefault();
-    if (!selectedBookingId) return;
+    const targetBookingId = selectedBookingIdRef.current || selectedBookingId;
+    if (!targetBookingId || isSubmittingCancelRef.current) return;
+    isSubmittingCancelRef.current = true;
     setIsSubmittingCancel(true);
-    const toastId = toast.loading('Đang xử lý hủy vé...');
+    const toastId = toast.loading('Đang gửi yêu cầu hoàn tiền...');
     try {
       const payload = {
         ...bankInfo,
@@ -186,51 +192,21 @@ const Profile = () => {
       if (cancelReason.trim()) {
         payload.LyDoHoan = cancelReason.trim();
       }
-      await cancelBooking(selectedBookingId, payload);
-      toast.success('Hủy vé thành công, yêu cầu hoàn tiền đang chờ duyệt!');
-      setIsCancelModalOpen(false);
+      await cancelBooking(targetBookingId, payload);
+      toast.success('Đã gửi yêu cầu hoàn tiền. Vé của bạn đang chờ quản trị viên duyệt.');
+      if (selectedBookingIdRef.current === targetBookingId) {
+        setIsCancelModalOpen(false);
+      }
       await fetchBookingsAndRefunds(false);
-      if (isDetailOpen && bookingDetail?.MaPhieuDat === selectedBookingId) {
-        handleOpenDetail(selectedBookingId);
+      if (isDetailOpen && bookingDetail?.MaPhieuDat === targetBookingId) {
+        handleOpenDetail(targetBookingId);
       }
     } catch (err) {
       console.error('Lỗi khi hủy vé:', err);
-      toast.error(err.response?.data?.message || err.message || 'Hủy vé thất bại.');
+      toast.error(getErrorMessage(err, 'Gửi yêu cầu hoàn tiền thất bại.'));
     } finally {
+      isSubmittingCancelRef.current = false;
       setIsSubmittingCancel(false);
-      toast.dismiss(toastId);
-    }
-  };
-
-  // ─── Refund request ─────────────────────────
-  const handleOpenRefundModal = (maPhieuDat) => {
-    setSelectedBookingId(maPhieuDat);
-    setRefundReason('');
-    setIsRefundRequestOpen(true);
-  };
-
-  const handleRefundSubmit = async (e, bankInfo) => {
-    e.preventDefault();
-    if (!selectedBookingId) return;
-    setIsSubmittingRefund(true);
-    const toastId = toast.loading('Đang gửi yêu cầu hoàn tiền...');
-    try {
-      await requestRefund({
-        MaPhieuDat: selectedBookingId,
-        LyDo: refundReason.trim(),
-        ...bankInfo,
-      });
-      toast.success('Gửi yêu cầu hoàn tiền thành công!');
-      setIsRefundRequestOpen(false);
-      await fetchBookingsAndRefunds(false);
-      if (isDetailOpen && bookingDetail?.MaPhieuDat === selectedBookingId) {
-        handleOpenDetail(selectedBookingId);
-      }
-    } catch (err) {
-      console.error('Lỗi khi yêu cầu hoàn tiền:', err);
-      toast.error(err.response?.data?.message || err.message || 'Gửi yêu cầu hoàn tiền thất bại.');
-    } finally {
-      setIsSubmittingRefund(false);
       toast.dismiss(toastId);
     }
   };
@@ -393,7 +369,6 @@ const Profile = () => {
             now={now}
             onViewDetail={handleOpenDetail}
             onCancelBooking={handleOpenCancelModal}
-            onRefundRequest={handleOpenRefundModal}
             onReview={openReviewModal}
           />
         )}
@@ -417,26 +392,21 @@ const Profile = () => {
         onClose={() => setIsDetailOpen(false)}
         onCopyTicketId={handleCopyTicketId}
         onCancelBooking={handleOpenCancelModal}
-        onRefundRequest={handleOpenRefundModal}
       />
 
-      <CancelBookingModal
-        isOpen={isCancelModalOpen}
-        cancelReason={cancelReason}
-        onCancelReasonChange={setCancelReason}
-        isSubmitting={isSubmittingCancel}
-        onClose={() => setIsCancelModalOpen(false)}
-        onSubmit={handleCancelBookingSubmit}
-      />
-
-      <RefundRequestModal
-        isOpen={isRefundRequestOpen}
-        refundReason={refundReason}
-        onRefundReasonChange={setRefundReason}
-        isSubmitting={isSubmittingRefund}
-        onClose={() => setIsRefundRequestOpen(false)}
-        onSubmit={handleRefundSubmit}
-      />
+      {isCancelModalOpen && (
+        <CancelBookingModal
+          key={`${selectedBookingId || 'cancel'}-${selectedBookingRefund?.MaHoanTien || 'new'}`}
+          isOpen={isCancelModalOpen}
+          cancelReason={cancelReason}
+          onCancelReasonChange={setCancelReason}
+          initialBankInfo={isResubmitRefund ? selectedBookingRefund : null}
+          isResubmit={isResubmitRefund}
+          isSubmitting={isSubmittingCancel}
+          onClose={() => setIsCancelModalOpen(false)}
+          onSubmit={handleCancelBookingSubmit}
+        />
+      )}
 
       {/* LEGACY REVIEW MODAL (unchanged) */}
       {isReviewOpen && (
