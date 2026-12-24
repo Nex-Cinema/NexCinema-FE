@@ -5,6 +5,11 @@ import toast from 'react-hot-toast';
 import { getSeatMap, holdSeats } from '../../api/bookingApi';
 import { CinemaSeat, SeatLegend } from '../../components/Seats/SeatVisuals';
 import SeatMap3D from '../../components/Seats/SeatMap3D';
+import {
+  applySeatStatusDelta,
+  splitConflictingSelectedSeats,
+  useShowtimeSeatRealtime,
+} from '../../hooks/useShowtimeSeatRealtime';
 import { formatVND } from '../../utils/formatHelper';
 
 const parseStructure = (value) => {
@@ -22,6 +27,7 @@ const isAislePosition = (structure, rowIndex, columnIndex) => {
 const getSeatState = (seat) => {
   if (seat.TrangThai === 'DA_DAT') return 'sold';
   if (seat.TrangThai === 'DANG_GIU') return 'held';
+  if (seat.TrangThai === 'BAO_TRI') return 'locked';
   return 'available';
 };
 
@@ -124,6 +130,30 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
     return () => abortController.abort();
   }, [reloadRequest, shouldReloadSeatMap, showtimeId]);
 
+  const handleSeatsUpdated = useCallback((payload) => {
+    const updatedSeats = payload?.seats;
+    if (!Array.isArray(updatedSeats) || updatedSeats.length === 0) return;
+
+    setSeatMapData((current) => applySeatStatusDelta(current, updatedSeats));
+    setSelectedSeats((current) => {
+      const { remainingSeats, removedSeats } = splitConflictingSelectedSeats(current, updatedSeats);
+      if (removedSeats.length > 0) {
+        const labels = removedSeats.map((item) => item.TenGhe).join(', ');
+        toast.error(`Ghế ${labels} vừa được người khác giữ hoặc đặt.`);
+      }
+      return removedSeats.length > 0 ? remainingSeats : current;
+    });
+  }, []);
+
+  const handleSocketReconnect = useCallback(() => {
+    setReloadRequest((value) => value + 1);
+  }, []);
+
+  const { connectionState } = useShowtimeSeatRealtime(showtimeId, {
+    onSeatsUpdated: handleSeatsUpdated,
+    onReconnect: handleSocketReconnect,
+  });
+
   const handleSeatClick = useCallback((seat) => {
     if (seat.TrangThai !== 'TRONG') return;
     setSelectedSeats((current) => current.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu)
@@ -187,7 +217,18 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
 
       <section className="grid min-h-[640px] grid-rows-[auto_auto_minmax(420px,1fr)_auto] overflow-hidden rounded-[26px] bg-white p-3 shadow-[0_18px_55px_rgba(23,23,23,.08)] ring-1 ring-black/5 lg:min-h-0 lg:p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><span className="text-[9px] font-bold uppercase tracking-[.2em] text-(--client-primary)">Bước 02</span><h1 className="text-xl font-extrabold tracking-tight text-neutral-950">Chọn ghế ngồi</h1></div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-[9px] font-bold uppercase tracking-[.2em] text-(--client-primary)">Bước 02</span>
+              {showtimeId && (
+                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${connectionState === 'connected' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                  <span className={`size-1.5 rounded-full ${connectionState === 'connected' ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
+                  {connectionState === 'connected' ? 'Trực tiếp' : 'Đang đồng bộ…'}
+                </span>
+              )}
+            </div>
+            <h1 className="text-xl font-extrabold tracking-tight text-neutral-950">Chọn ghế ngồi</h1>
+          </div>
           <div className="flex items-center gap-3">
             <div className="inline-flex items-center rounded-full border border-neutral-200 bg-neutral-50 p-0.5" role="group" aria-label="Chế độ xem sơ đồ ghế">
               <button

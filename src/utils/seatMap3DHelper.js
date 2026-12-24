@@ -22,6 +22,7 @@ export const SEAT_3D_PALETTE = Object.freeze({
   selected: { fill: 0xd71920, accent: 0x991b1b, text: '#FFFFFF' },
   sold: { fill: 0xcbd5e1, accent: 0x64748b, text: '#334155' },
   held: { fill: 0xcffafe, accent: 0x0891b2, text: '#155E75' },
+  maintenance: { fill: 0xe5e7eb, accent: 0x9ca3af, text: '#4B5563' },
 });
 
 /**
@@ -45,11 +46,12 @@ export const getSeat3DKind = (typeName = '') => {
  * Chuẩn hóa trạng thái ghế từ API sang trạng thái hiển thị.
  *
  * @param {object} seat
- * @returns {'available' | 'held' | 'sold'}
+ * @returns {'available' | 'held' | 'sold' | 'maintenance'}
  */
 export const getSeat3DState = (seat) => {
   if (seat?.TrangThai === 'DA_DAT') return 'sold';
   if (seat?.TrangThai === 'DANG_GIU') return 'held';
+  if (seat?.TrangThai === 'BAO_TRI') return 'maintenance';
   return 'available';
 };
 
@@ -72,6 +74,8 @@ export const getSeat3DVisualState = (seat, isSelected, isHovered = false) => {
     palette = SEAT_3D_PALETTE.sold;
   } else if (state === 'held') {
     palette = SEAT_3D_PALETTE.held;
+  } else if (state === 'maintenance') {
+    palette = SEAT_3D_PALETTE.maintenance;
   }
 
   return {
