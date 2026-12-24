@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 
 let server;
@@ -214,4 +215,10 @@ test('realtime seat delta helpers merge status updates, handle BAO_TRI, and prun
 
   assert.equal(resolveSocketServerUrl('', 'http://localhost:5000/api/v1'), 'http://localhost:5000');
   assert.equal(resolveSocketServerUrl('https://ws.nexcinema.vn/', 'http://localhost:5000/api/v1'), 'https://ws.nexcinema.vn');
+});
+
+test('socketClient disconnects idle singleton even while reconnecting', async () => {
+  const socketSource = await readFile(new URL('../src/services/socketClient.js', import.meta.url), 'utf8');
+  assert.match(socketSource, /if \(activeConsumers === 0 && socketInstance\)\s*\{\s*socketInstance\.disconnect\(\)/);
+  assert.doesNotMatch(socketSource, /socketInstance\?\.connected/);
 });
