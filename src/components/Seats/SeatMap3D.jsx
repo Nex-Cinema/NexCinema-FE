@@ -8,8 +8,10 @@ import {
   CAMERA_CONSTRAINTS,
   getCameraPresetPosition,
   getSeat3DId,
+  getSeat3DKind,
   getSeat3DVisualState,
   getSeatPovCamera,
+  getSeat3DState,
 } from '../../utils/seatMap3DHelper';
 import { formatVND } from '../../utils/formatHelper';
 
@@ -579,19 +581,44 @@ const SeatMap3D = ({
   const [cursorStyle, setCursorStyle] = useState('grab');
   const lightingModeRef = useRef('light');
   const screenPosterRef = useRef(moviePoster);
+  const latestDataRef = useRef(data);
   const isPovActiveRef = useRef(false);
 
   const latestSelectedSeat = selectedSeats?.length ? selectedSeats[selectedSeats.length - 1] : null;
 
-  const layout = useMemo(() => buildSeatMap3DLayout(data), [data]);
+  const getSeatKey = (item) => {
+    const rowName = String(item?.TenGhe || '').charAt(0);
+    const colNumber = Number(item?.SoThuTu || Number.parseInt(String(item?.TenGhe || '').slice(1), 10));
+    return getSeat3DId(item, rowName, Number.isFinite(colNumber) ? colNumber : '');
+  };
+
+  const layoutKey = useMemo(() => {
+    if (!data || !Array.isArray(data.Ghe) || data.Ghe.length === 0) return '';
+    const mapMeta = `${data.SoDoGhe?.MaSoDoGhe || ''}:${data.SoDoGhe?.TongHang || 0}:${data.SoDoGhe?.TongCot || 0}:${data.SoDoGhe?.CauTruc || ''}`;
+    const seatIdsKey = data.Ghe.map((item) => getSeatKey(item)).join(',');
+    return `${mapMeta}|${seatIdsKey}`;
+  }, [data]);
+
   const selectedIds = useMemo(
     () => new Set((selectedSeats || []).map((item) => getSeat3DId(item))),
     [selectedSeats],
   );
-  const hoveredInfo = useMemo(
-    () => (hoveredSeatId ? layout.seats.find((item) => item.id === hoveredSeatId) || null : null),
-    [hoveredSeatId, layout.seats],
-  );
+  const hoveredInfo = useMemo(() => {
+    if (!hoveredSeatId || !Array.isArray(data?.Ghe)) return null;
+    const seat = data.Ghe.find((item) => getSeatKey(item) === hoveredSeatId);
+    if (!seat) return null;
+    return {
+      id: hoveredSeatId,
+      seat,
+      kind: getSeat3DKind(seat.TenLoaiGhe),
+      capacity: Math.max(1, Number(seat.SucChua) || 1),
+      state: getSeat3DState(seat),
+    };
+  }, [data, hoveredSeatId]);
+
+  useEffect(() => {
+    latestDataRef.current = data;
+  }, [data]);
 
   useEffect(() => {
     onSeatClickRef.current = onSeatClick;
@@ -607,7 +634,15 @@ const SeatMap3D = ({
     const state = sceneStateRef.current;
     if (!state) return;
 
+    const seatsById = new Map((data?.Ghe || []).map((item) => [getSeatKey(item), item]));
+
     state.seatGroups.forEach((group, seatId) => {
+      const latestSeat = seatsById.get(seatId);
+      if (latestSeat) {
+        group.userData.seatItem.seat = latestSeat;
+        group.userData.seatItem.state = getSeat3DState(latestSeat);
+      }
+
       const wasSelected = prevSelectedIds.has(seatId);
       const isSelected = selectedIds.has(seatId);
       const isHovered = hoveredIdRef.current === seatId;
@@ -647,7 +682,7 @@ const SeatMap3D = ({
         }
       }
     });
-  }, [selectedIds]);
+  }, [data, selectedIds]);
 
   useEffect(() => {
     lightingModeRef.current = lightingMode;
@@ -689,7 +724,9 @@ const SeatMap3D = ({
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || layout.seats.length === 0) return undefined;
+    if (!container || !layoutKey) return undefined;
+    const layout = buildSeatMap3DLayout(latestDataRef.current);
+    if (layout.seats.length === 0) return undefined;
 
     let renderer;
     try {
@@ -1598,7 +1635,7 @@ const SeatMap3D = ({
       sceneStateRef.current = null;
       hoveredIdRef.current = null;
     };
-  }, [layout]);
+  }, [layoutKey]);
 
   const handlePresetClick = (preset) => {
     isPovActiveRef.current = false;
@@ -1657,6 +1694,9 @@ const SeatMap3D = ({
 
   const isExpandedFullscreen = isFullscreen || isFallbackFullscreen;
   const hoveredSelected = hoveredInfo ? selectedIds.has(hoveredInfo.id) : false;
+  const effectiveCursor = hoveredInfo
+    ? (hoveredInfo.state === 'available' ? 'pointer' : 'not-allowed')
+    : cursorStyle;
 
   return (
     <div
@@ -1668,7 +1708,7 @@ const SeatMap3D = ({
       <div
         ref={containerRef}
         className="h-full w-full touch-none select-none"
-        style={{ cursor: cursorStyle }}
+        style={{ cursor: effectiveCursor }}
         aria-label="Sơ đồ ghế 3D tương tác"
       />
 

@@ -10,6 +10,9 @@ let getSeat3DVisualState;
 let getSeatPovCamera;
 let SEAT_3D_PALETTE;
 let getYoutubeEmbedUrl;
+let applySeatStatusDelta;
+let splitConflictingSelectedSeats;
+let resolveSocketServerUrl;
 
 const sampleSeatMap = {
   SoDoGhe: {
@@ -44,6 +47,11 @@ before(async () => {
   SEAT_3D_PALETTE = mod.SEAT_3D_PALETTE;
   const videoMod = await server.ssrLoadModule('/src/utils/video.js');
   getYoutubeEmbedUrl = videoMod.getYoutubeEmbedUrl;
+  const rtHookMod = await server.ssrLoadModule('/src/hooks/useShowtimeSeatRealtime.js');
+  applySeatStatusDelta = rtHookMod.applySeatStatusDelta;
+  splitConflictingSelectedSeats = rtHookMod.splitConflictingSelectedSeats;
+  const socketClientMod = await server.ssrLoadModule('/src/services/socketClient.js');
+  resolveSocketServerUrl = socketClientMod.resolveSocketServerUrl;
 });
 
 after(async () => {
@@ -176,4 +184,34 @@ test('video helper converts YouTube URL to embed URL', () => {
     'https://www.youtube.com/embed/TcMBFSGVi1c?autoplay=1',
   );
   assert.equal(getYoutubeEmbedUrl(''), '');
+});
+
+test('realtime seat delta helpers merge status updates, handle BAO_TRI, and prune conflicting selections', () => {
+  const updated = applySeatStatusDelta(sampleSeatMap, [
+    { MaGheSuatChieu: 's-a1', TrangThai: 'DANG_GIU', ThoiGianGiuGhe: '2026-12-24T10:10:00.000Z' },
+    { MaGheSuatChieu: 's-b1', TrangThai: 'BAO_TRI', ThoiGianGiuGhe: null },
+  ]);
+
+  assert.equal(updated.Ghe.find((s) => s.MaGheSuatChieu === 's-a1').TrangThai, 'DANG_GIU');
+  const b1 = updated.Ghe.find((s) => s.MaGheSuatChieu === 's-b1');
+  assert.equal(b1.TrangThai, 'BAO_TRI');
+  const b1Visual = getSeat3DVisualState(b1, false, false);
+  assert.equal(b1Visual.selectable, false);
+  assert.equal(b1Visual.palette, SEAT_3D_PALETTE.maintenance);
+
+  const noOp = applySeatStatusDelta(updated, [
+    { MaGheSuatChieu: 's-a1', TrangThai: 'DANG_GIU', ThoiGianGiuGhe: '2026-12-24T10:10:00.000Z' },
+  ]);
+  assert.equal(noOp, updated, 'applySeatStatusDelta should return the exact same reference on no-op');
+
+  const selected = [sampleSeatMap.Ghe[0], sampleSeatMap.Ghe[3], sampleSeatMap.Ghe[4]];
+  const { remainingSeats, removedSeats } = splitConflictingSelectedSeats(selected, [
+    { MaGheSuatChieu: 's-a1', TrangThai: 'DANG_GIU' },
+    { MaGheSuatChieu: 's-b1', TrangThai: 'BAO_TRI' },
+  ]);
+  assert.deepEqual(removedSeats.map((s) => s.MaGheSuatChieu), ['s-a1', 's-b1']);
+  assert.deepEqual(remainingSeats.map((s) => s.MaGheSuatChieu), ['s-c12']);
+
+  assert.equal(resolveSocketServerUrl('', 'http://localhost:5000/api/v1'), 'http://localhost:5000');
+  assert.equal(resolveSocketServerUrl('https://ws.nexcinema.vn/', 'http://localhost:5000/api/v1'), 'https://ws.nexcinema.vn');
 });
