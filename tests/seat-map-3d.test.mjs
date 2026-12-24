@@ -120,6 +120,33 @@ test('getSeat3DVisualState reflects selection, deselection, and locked seat stat
   const heldState = getSeat3DVisualState(heldSeat, false, false);
   assert.equal(heldState.selectable, false);
   assert.equal(heldState.palette, SEAT_3D_PALETTE.held);
+
+  // Ghế đã đặt/bảo trì dù còn trong selectedIds vẫn không được hiện màu selected
+  const soldSelectedState = getSeat3DVisualState(soldSeat, true, false);
+  assert.equal(soldSelectedState.selectable, false);
+  assert.equal(soldSelectedState.palette, SEAT_3D_PALETTE.sold);
+  assert.equal(soldSelectedState.elevationY, 0);
+
+  const maintenanceSeat = { MaGheSuatChieu: 's-m1', TenGhe: 'A3', TenLoaiGhe: 'Thường', TrangThai: 'BAO_TRI' };
+  const maintenanceState = getSeat3DVisualState(maintenanceSeat, true, true);
+  assert.equal(maintenanceState.state, 'maintenance');
+  assert.equal(maintenanceState.selectable, false);
+  assert.equal(maintenanceState.palette, SEAT_3D_PALETTE.maintenance);
+});
+
+test('buildSeatMap3DLayout assigns distinct fallback IDs and maintenance state when MaGheSuatChieu is null', () => {
+  const layout = buildSeatMap3DLayout({
+    SoDoGhe: { TongHang: 1, TongCot: 2, CauTruc: JSON.stringify({ aisles: { rows: [], cols: [], custom: [] } }) },
+    Ghe: [
+      { MaGheSuatChieu: null, MaGhe: null, TenGhe: 'A1', SoThuTu: 1, DoRongCot: 1, SucChua: 1, TenLoaiGhe: 'Thường', TrangThai: 'TRONG', GiaVeTinhToan: 75000 },
+      { MaGheSuatChieu: null, MaGhe: null, TenGhe: 'A2', SoThuTu: 2, DoRongCot: 1, SucChua: 1, TenLoaiGhe: 'Thường', TrangThai: 'BAO_TRI', GiaVeTinhToan: 75000 },
+    ],
+  });
+
+  assert.equal(layout.seats.length, 2);
+  assert.notEqual(layout.seats[0].id, layout.seats[1].id);
+  assert.equal(layout.seats[0].state, 'maintenance');
+  assert.equal(layout.seats[1].state, 'maintenance');
 });
 
 test('getSeatPovCamera places camera at seat eye level aimed at the screen for 360 look-around', () => {

@@ -7,6 +7,7 @@ import {
   buildSeatMap3DLayout,
   CAMERA_CONSTRAINTS,
   getCameraPresetPosition,
+  getSeat3DId,
   getSeat3DVisualState,
   getSeatPovCamera,
 } from '../../utils/seatMap3DHelper';
@@ -376,18 +377,12 @@ const buildSeatMeshGroup = (seatItem, sharedGeos, glowTexture, disposables) => {
     // Ghế Sweetbox (ghế đôi): 2 đệm + 2 tựa riêng, 2 gối tựa đầu đôi và vách ngăn riêng tư 2 bên.
     const baseMesh = new THREE.Mesh(sharedGeos.coupleBase, accentMaterial);
     baseMesh.position.set(0, 0.12, 0);
-    baseMesh.castShadow = true;
-    baseMesh.receiveShadow = true;
 
     const leftCushion = new THREE.Mesh(sharedGeos.coupleHalfCushion, bodyMaterial);
     leftCushion.position.set(-0.52, 0.3, 0.05);
-    leftCushion.castShadow = true;
-    leftCushion.receiveShadow = true;
 
     const rightCushion = new THREE.Mesh(sharedGeos.coupleHalfCushion, bodyMaterial);
     rightCushion.position.set(0.52, 0.3, 0.05);
-    rightCushion.castShadow = true;
-    rightCushion.receiveShadow = true;
 
     const centerBridge = new THREE.Mesh(sharedGeos.coupleBridge, accentMaterial);
     centerBridge.position.set(0, 0.27, 0.05);
@@ -395,30 +390,24 @@ const buildSeatMeshGroup = (seatItem, sharedGeos, glowTexture, disposables) => {
     const leftBack = new THREE.Mesh(sharedGeos.coupleHalfBack, bodyMaterial);
     leftBack.position.set(-0.52, 0.66, 0.34);
     leftBack.rotation.x = 0.14;
-    leftBack.castShadow = true;
 
     const rightBack = new THREE.Mesh(sharedGeos.coupleHalfBack, bodyMaterial);
     rightBack.position.set(0.52, 0.66, 0.34);
     rightBack.rotation.x = 0.14;
-    rightBack.castShadow = true;
 
     const leftPillow = new THREE.Mesh(sharedGeos.couplePillow, accentMaterial);
     leftPillow.position.set(-0.52, 1.06, 0.39);
     leftPillow.rotation.x = 0.14;
-    leftPillow.castShadow = true;
 
     const rightPillow = new THREE.Mesh(sharedGeos.couplePillow, accentMaterial);
     rightPillow.position.set(0.52, 1.06, 0.39);
     rightPillow.rotation.x = 0.14;
-    rightPillow.castShadow = true;
 
     const leftWing = new THREE.Mesh(sharedGeos.couplePrivacyWing, accentMaterial);
     leftWing.position.set(-1.06, 0.66, 0.08);
-    leftWing.castShadow = true;
 
     const rightWing = new THREE.Mesh(sharedGeos.couplePrivacyWing, accentMaterial);
     rightWing.position.set(1.06, 0.66, 0.08);
-    rightWing.castShadow = true;
 
     group.add(
       baseMesh,
@@ -435,26 +424,19 @@ const buildSeatMeshGroup = (seatItem, sharedGeos, glowTexture, disposables) => {
   } else {
     const baseMesh = new THREE.Mesh(sharedGeos.singleBase, accentMaterial);
     baseMesh.position.set(0, 0.12, 0);
-    baseMesh.castShadow = true;
-    baseMesh.receiveShadow = true;
 
     const cushion = new THREE.Mesh(sharedGeos.singleCushion, bodyMaterial);
     cushion.position.set(0, 0.3, 0.05);
-    cushion.castShadow = true;
-    cushion.receiveShadow = true;
 
     const backrest = new THREE.Mesh(sharedGeos.singleBack, bodyMaterial);
     backrest.position.set(0, 0.66, 0.34);
     backrest.rotation.x = 0.14;
-    backrest.castShadow = true;
 
     const leftArm = new THREE.Mesh(sharedGeos.armrest, accentMaterial);
     leftArm.position.set(-0.46, 0.45, 0.05);
-    leftArm.castShadow = true;
 
     const rightArm = new THREE.Mesh(sharedGeos.armrest, accentMaterial);
     rightArm.position.set(0.46, 0.45, 0.05);
-    rightArm.castShadow = true;
 
     group.add(baseMesh, cushion, backrest, leftArm, rightArm);
 
@@ -467,7 +449,6 @@ const buildSeatMeshGroup = (seatItem, sharedGeos, glowTexture, disposables) => {
       const headrest = new THREE.Mesh(sharedGeos.vipHeadrest, accentMaterial);
       headrest.position.set(0, 1.15, 0.4);
       headrest.rotation.x = 0.14;
-      headrest.castShadow = true;
 
       group.add(headrestStem, headrest);
     }
@@ -520,6 +501,7 @@ const buildSeatMeshGroup = (seatItem, sharedGeos, glowTexture, disposables) => {
     accentMaterial,
     glowMaterial,
     labelMaterial,
+    labelTextures: labelTexture ? { [visual.palette.text]: labelTexture } : {},
     isCouple,
     lastTextColor: visual.palette.text,
   };
@@ -531,25 +513,33 @@ const buildSeatMeshGroup = (seatItem, sharedGeos, glowTexture, disposables) => {
 };
 
 const getTooltipStatusMeta = (seat, isSelected) => {
-  if (isSelected) {
+  const selectable = seat?.TrangThai === 'TRONG' && Boolean(seat?.MaGheSuatChieu);
+  if (isSelected && selectable) {
     return {
       text: 'Đang chọn · Bấm để hủy',
       badgeClass: 'bg-red-50 text-(--client-primary) border-red-200',
       dotClass: 'bg-(--client-primary)',
     };
   }
-  if (seat.TrangThai === 'DA_DAT') {
+  if (seat?.TrangThai === 'DA_DAT') {
     return {
       text: 'Đã có người đặt',
       badgeClass: 'bg-neutral-100 text-neutral-600 border-neutral-200',
       dotClass: 'bg-neutral-400',
     };
   }
-  if (seat.TrangThai === 'DANG_GIU') {
+  if (seat?.TrangThai === 'DANG_GIU') {
     return {
       text: 'Đang được giữ',
       badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200',
       dotClass: 'bg-cyan-500',
+    };
+  }
+  if (!selectable) {
+    return {
+      text: 'Đang bảo trì',
+      badgeClass: 'bg-neutral-100 text-neutral-600 border-neutral-200',
+      dotClass: 'bg-neutral-400',
     };
   }
   return {
@@ -580,7 +570,7 @@ const SeatMap3D = ({
   const selectedIdsRef = useRef(new Set());
   const hoveredIdRef = useRef(null);
 
-  const [hoveredInfo, setHoveredInfo] = useState(null);
+  const [hoveredSeatId, setHoveredSeatId] = useState(null);
   const [activePreset, setActivePreset] = useState('center');
   const [lightingMode, setLightingMode] = useState('light');
   const [povSeat, setPovSeat] = useState(null);
@@ -589,13 +579,18 @@ const SeatMap3D = ({
   const [cursorStyle, setCursorStyle] = useState('grab');
   const lightingModeRef = useRef('light');
   const screenPosterRef = useRef(moviePoster);
+  const isPovActiveRef = useRef(false);
 
   const latestSelectedSeat = selectedSeats?.length ? selectedSeats[selectedSeats.length - 1] : null;
 
   const layout = useMemo(() => buildSeatMap3DLayout(data), [data]);
   const selectedIds = useMemo(
-    () => new Set((selectedSeats || []).map((item) => item.MaGheSuatChieu)),
+    () => new Set((selectedSeats || []).map((item) => getSeat3DId(item))),
     [selectedSeats],
+  );
+  const hoveredInfo = useMemo(
+    () => (hoveredSeatId ? layout.seats.find((item) => item.id === hoveredSeatId) || null : null),
+    [hoveredSeatId, layout.seats],
   );
 
   useEffect(() => {
@@ -632,18 +627,23 @@ const SeatMap3D = ({
       }
 
       if (group.userData.labelMaterial && group.userData.lastTextColor !== visual.palette.text) {
-        const nextTexture = createLabelTexture(group.userData.seatItem.label, {
-          textColor: visual.palette.text,
-          fontSize: group.userData.isCouple ? 34 : 42,
-          width: group.userData.isCouple ? 192 : 128,
-          height: 64,
-        });
+        let nextTexture = group.userData.labelTextures?.[visual.palette.text];
+        if (!nextTexture) {
+          nextTexture = createLabelTexture(group.userData.seatItem.label, {
+            textColor: visual.palette.text,
+            fontSize: group.userData.isCouple ? 34 : 42,
+            width: group.userData.isCouple ? 192 : 128,
+            height: 64,
+          });
+          if (nextTexture) {
+            group.userData.labelTextures[visual.palette.text] = nextTexture;
+            state.disposables.textures.push(nextTexture);
+          }
+        }
         if (nextTexture) {
-          group.userData.labelMaterial.map?.dispose();
           group.userData.labelMaterial.map = nextTexture;
           group.userData.labelMaterial.needsUpdate = true;
           group.userData.lastTextColor = visual.palette.text;
-          state.disposables.textures.push(nextTexture);
         }
       }
     });
@@ -661,7 +661,7 @@ const SeatMap3D = ({
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      setIsFullscreen(document.fullscreenElement === wrapperRef.current);
     };
     const handleKeyDown = (event) => {
       if (event.key === 'Escape' && isFallbackFullscreen) {
@@ -676,7 +676,16 @@ const SeatMap3D = ({
     };
   }, [isFallbackFullscreen]);
 
-  const activePovSeat = povSeat && selectedIds.has(povSeat.MaGheSuatChieu) ? povSeat : null;
+  const activePovSeat = povSeat && selectedIds.has(getSeat3DId(povSeat)) ? povSeat : null;
+
+  useEffect(() => {
+    if (isPovActiveRef.current && !activePovSeat) {
+      isPovActiveRef.current = false;
+      setPovSeat(null);
+      setActivePreset('center');
+      sceneStateRef.current?.exitSeatPov();
+    }
+  }, [activePovSeat]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -902,7 +911,6 @@ const SeatMap3D = ({
       const riserGeo = new THREE.BoxGeometry(row.width, riserHeight, row.depth - 0.08);
       const riserMesh = new THREE.Mesh(riserGeo, riserMat);
       riserMesh.position.set(0, riserHeight / 2 - 0.14, row.z);
-      riserMesh.receiveShadow = true;
       scene.add(riserMesh);
       disposables.geometries.push(riserGeo);
 
@@ -1230,7 +1238,16 @@ const SeatMap3D = ({
       return seatId ? seatGroups.get(seatId) || null : null;
     };
 
+    let activePointerId = null;
+
     const handlePointerDown = (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (activePointerId !== null) {
+        // Bỏ qua chạm đa điểm (pinch-to-zoom) để tránh chọn nhầm ghế
+        pointerDownPos = null;
+        return;
+      }
+      activePointerId = event.pointerId;
       pointerDownPos = { x: event.clientX, y: event.clientY };
     };
 
@@ -1247,19 +1264,17 @@ const SeatMap3D = ({
         if (hitGroup) {
           const seatItem = hitGroup.userData.seatItem;
           setCursorStyle(seatItem.state === 'available' ? 'pointer' : 'not-allowed');
-          setHoveredInfo({
-            seat: seatItem.seat,
-            kind: seatItem.kind,
-            capacity: seatItem.capacity,
-          });
+          setHoveredSeatId(seatItem.id);
         } else {
           setCursorStyle(pointerDownPos ? 'grabbing' : 'grab');
-          setHoveredInfo(null);
+          setHoveredSeatId(null);
         }
       }
     };
 
     const handlePointerUp = (event) => {
+      if (event.pointerId !== activePointerId) return;
+      activePointerId = null;
       if (!pointerDownPos) return;
       const distance = Math.hypot(event.clientX - pointerDownPos.x, event.clientY - pointerDownPos.y);
       pointerDownPos = null;
@@ -1275,11 +1290,12 @@ const SeatMap3D = ({
     };
 
     const handlePointerLeave = () => {
+      activePointerId = null;
       pointerDownPos = null;
       const prevHoveredId = hoveredIdRef.current;
       hoveredIdRef.current = null;
       if (prevHoveredId) updateSeatHoverVisual(prevHoveredId);
-      setHoveredInfo(null);
+      setHoveredSeatId(null);
       setCursorStyle('grab');
     };
 
@@ -1287,6 +1303,7 @@ const SeatMap3D = ({
     renderer.domElement.addEventListener('pointermove', handlePointerMove);
     renderer.domElement.addEventListener('pointerup', handlePointerUp);
     renderer.domElement.addEventListener('pointerleave', handlePointerLeave);
+    renderer.domElement.addEventListener('pointercancel', handlePointerLeave);
 
     const resizeObserver = new ResizeObserver(() => {
       const nextWidth = Math.max(container.clientWidth, 240);
@@ -1565,6 +1582,7 @@ const SeatMap3D = ({
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       renderer.domElement.removeEventListener('pointerleave', handlePointerLeave);
+      renderer.domElement.removeEventListener('pointercancel', handlePointerLeave);
       activeRipples.forEach((ripple) => {
         scene.remove(ripple.mesh);
         ripple.material.dispose();
@@ -1583,6 +1601,7 @@ const SeatMap3D = ({
   }, [layout]);
 
   const handlePresetClick = (preset) => {
+    isPovActiveRef.current = false;
     setPovSeat(null);
     setActivePreset(preset);
     sceneStateRef.current?.moveToPreset(preset);
@@ -1590,13 +1609,16 @@ const SeatMap3D = ({
 
   const handleEnterSeatPov = () => {
     if (!latestSelectedSeat) return;
-    if (sceneStateRef.current?.moveToSeatPov(latestSelectedSeat.MaGheSuatChieu)) {
+    const seatId = getSeat3DId(latestSelectedSeat);
+    if (sceneStateRef.current?.moveToSeatPov(seatId)) {
+      isPovActiveRef.current = true;
       setPovSeat(latestSelectedSeat);
       setActivePreset('pov');
     }
   };
 
   const handleExitSeatPov = () => {
+    isPovActiveRef.current = false;
     setPovSeat(null);
     setActivePreset('center');
     sceneStateRef.current?.exitSeatPov();
@@ -1634,7 +1656,7 @@ const SeatMap3D = ({
   };
 
   const isExpandedFullscreen = isFullscreen || isFallbackFullscreen;
-  const hoveredSelected = hoveredInfo ? selectedIds.has(hoveredInfo.seat.MaGheSuatChieu) : false;
+  const hoveredSelected = hoveredInfo ? selectedIds.has(hoveredInfo.id) : false;
 
   return (
     <div
