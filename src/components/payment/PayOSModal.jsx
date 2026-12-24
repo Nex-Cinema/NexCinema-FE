@@ -1,22 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { AlertCircle, Check, Clock3, Copy, ExternalLink, Loader2, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Check, Clock3, Copy, ExternalLink, Loader2, ShieldCheck, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import { getPayOSPaymentStatus } from '../../api/paymentApi';
 import { formatVND } from '../../utils/formatHelper';
+import { classifyPaymentStatus, getRemainingSeconds, normalizeTimestampMs } from '../../utils/paymentFlowHelper';
 
-const isPaymentSuccess = (status) => ['PAID', 'THANH_CONG', 'SUCCESS', 'DA_THANH_TOAN'].includes(status);
-const isPaymentFailed = (status) => ['FAILED', 'CANCELLED', 'THAT_BAI', 'DA_HUY'].includes(status);
 const isImageUrl = (value) => typeof value === 'string' && /^(https?:\/\/|data:image\/)/.test(value);
 const isBase64Image = (value) => typeof value === 'string' && value.length > 100 && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
-
-const getInitialSeconds = (expiresAt) => {
-  if (!expiresAt) return 600;
-  const target = typeof expiresAt === 'number' ? expiresAt : new Date(expiresAt).getTime();
-  return Math.max(0, Math.floor((target - Date.now()) / 1000));
-};
 
 const PayOSModal = ({
   isOpen,
@@ -28,72 +22,143 @@ const PayOSModal = ({
   amount,
   expiresAt,
   onSuccess,
+  onPaymentConfirmed,
+  onLatePaymentExit,
   onCancel,
   onTimeout,
 }) => {
+  const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(() => getInitialSeconds(expiresAt));
+  const hasValidExpiresAt = normalizeTimestampMs(expiresAt) !== null;
+  const [timeLeft, setTimeLeft] = useState(() => getRemainingSeconds(expiresAt));
   const [modalState, setModalState] = useState(() => (qrCode || checkoutUrl ? 'pending' : 'loading'));
   const mountedRef = useRef(true);
+  const timeLeftRef = useRef(timeLeft);
   const timeoutHandledRef = useRef(false);
+  const terminalRef = useRef(false);
+  const pendingTimersRef = useRef([]);
+  const onSuccessRef = useRef(onSuccess);
+  const onPaymentConfirmedRef = useRef(onPaymentConfirmed);
+  const onLatePaymentExitRef = useRef(onLatePaymentExit);
+  const onTimeoutRef = useRef(onTimeout);
+  const onCloseRef = useRef(onClose);
+  const onCancelRef = useRef(onCancel);
 
-  useEffect(() => () => { mountedRef.current = false; }, []);
+  useEffect(() => { timeLeftRef.current = timeLeft; }, [timeLeft]);
+  useEffect(() => { onSuccessRef.current = onSuccess; }, [onSuccess]);
+  useEffect(() => { onPaymentConfirmedRef.current = onPaymentConfirmed; }, [onPaymentConfirmed]);
+  useEffect(() => { onLatePaymentExitRef.current = onLatePaymentExit; }, [onLatePaymentExit]);
+  useEffect(() => { onTimeoutRef.current = onTimeout; }, [onTimeout]);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  useEffect(() => { onCancelRef.current = onCancel; }, [onCancel]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      pendingTimersRef.current.forEach((id) => window.clearTimeout(id));
+      pendingTimersRef.current = [];
+    };
+  }, []);
+
+  const scheduleTimeout = useCallback((fn, delayMs) => {
+    const id = window.setTimeout(() => {
+      pendingTimersRef.current = pendingTimersRef.current.filter((item) => item !== id);
+      if (mountedRef.current) fn();
+    }, delayMs);
+    pendingTimersRef.current.push(id);
+    return id;
+  }, []);
 
   const handleTimeout = useCallback(() => {
-    if (timeoutHandledRef.current) return;
+    if (timeoutHandledRef.current || terminalRef.current) return;
     timeoutHandledRef.current = true;
+    terminalRef.current = true;
     setModalState('failed');
-    toast.error('Giao dịch thanh toán đã hết hạn.');
-    window.setTimeout(() => onTimeout?.(), 1200);
-  }, [onTimeout]);
+    toast.error('Giao dịch thanh toán đã hết hạn giữ ghế.');
+    scheduleTimeout(() => onTimeoutRef.current?.(), 1200);
+  }, [scheduleTimeout]);
 
   useEffect(() => {
     if (!isOpen || modalState !== 'pending') return undefined;
     const timer = window.setInterval(() => {
-      setTimeLeft((current) => {
-        const next = expiresAt ? getInitialSeconds(expiresAt) : Math.max(0, current - 1);
-        if (next === 0) handleTimeout();
-        return next;
-      });
+      if (hasValidExpiresAt) {
+        const next = getRemainingSeconds(expiresAt);
+        setTimeLeft(next);
+        if (next === 0) {
+          window.clearInterval(timer);
+          handleTimeout();
+        }
+        return;
+      }
+
+      const next = Math.max(0, timeLeftRef.current - 1);
+      timeLeftRef.current = next;
+      setTimeLeft(next);
+      if (next === 0) {
+        window.clearInterval(timer);
+        handleTimeout();
+      }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [expiresAt, handleTimeout, isOpen, modalState]);
+  }, [expiresAt, hasValidExpiresAt, handleTimeout, isOpen, modalState]);
 
   useEffect(() => {
     if (!isOpen || !maGiaoDich || modalState !== 'pending') return undefined;
+    let cancelled = false;
     let pollTimer;
 
     const checkStatus = async () => {
+      if (cancelled || terminalRef.current) return;
       try {
         const response = await getPayOSPaymentStatus(maGiaoDich);
-        if (!mountedRef.current) return;
-        const status = response?.trangThaiGiaoDich || response?.status || response?.data?.trangThaiGiaoDich || response?.data?.status;
+        if (cancelled || !mountedRef.current || terminalRef.current) return;
+        const outcome = classifyPaymentStatus(response);
 
-        if (isPaymentSuccess(status)) {
+        if (outcome === 'success') {
+          terminalRef.current = true;
           window.clearInterval(pollTimer);
+          // Dừng hold timer ngay trước delay 1s để tránh hủy ghế trên đơn đã thanh toán.
+          onPaymentConfirmedRef.current?.();
           setModalState('success');
           toast.success('Thanh toán thành công!');
-          window.setTimeout(() => mountedRef.current && onSuccess?.(response), 1000);
-        } else if (isPaymentFailed(status)) {
+          scheduleTimeout(() => onSuccessRef.current?.(response), 1000);
+        } else if (outcome === 'late_payment') {
+          terminalRef.current = true;
+          window.clearInterval(pollTimer);
+          onLatePaymentExitRef.current?.();
+          setModalState('late_payment');
+        } else if (outcome === 'failed') {
+          terminalRef.current = true;
           window.clearInterval(pollTimer);
           setModalState('failed');
           toast.error('Giao dịch đã bị hủy hoặc thất bại.');
         }
       } catch {
-        // A transient network error is retried on the next polling interval.
+        // Lỗi mạng tạm thời sẽ được thử lại ở lần kiểm tra tiếp theo.
       }
     };
 
     checkStatus();
     pollTimer = window.setInterval(checkStatus, 3000);
-    return () => window.clearInterval(pollTimer);
-  }, [isOpen, maGiaoDich, modalState, onSuccess]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(pollTimer);
+    };
+  }, [isOpen, maGiaoDich, modalState, scheduleTimeout]);
 
   if (!isOpen) return null;
 
-  const closeModal = () => (onClose || onCancel)?.();
+  const closeModal = () => (onCloseRef.current || onCancelRef.current)?.();
+  const canClose = modalState === 'pending' || modalState === 'failed' || modalState === 'late_payment';
   const minutes = Math.floor(timeLeft / 60).toString().padStart(2, '0');
   const seconds = (timeLeft % 60).toString().padStart(2, '0');
+
+  const handleViewRefunds = () => {
+    onLatePaymentExitRef.current?.();
+    closeModal();
+    navigate('/profile', { state: { activeTab: 'refunds' } });
+  };
 
   const copyOrderCode = async () => {
     if (!orderCode) return;
@@ -113,12 +178,12 @@ const PayOSModal = ({
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] grid place-items-center overflow-y-auto bg-neutral-950/70 p-4 backdrop-blur-sm">
-      <button type="button" aria-label="Đóng thanh toán" className="absolute inset-0 cursor-default" onClick={modalState === 'pending' || modalState === 'failed' ? closeModal : undefined} />
+      <button type="button" aria-label="Đóng thanh toán" className="absolute inset-0 cursor-default" onClick={canClose ? closeModal : undefined} />
 
       <section className="relative z-10 w-full max-w-2xl overflow-hidden rounded-[30px] bg-[#f7f5f4] text-left shadow-[0_40px_100px_rgba(0,0,0,.38)] ring-1 ring-white/10">
         <header className="flex items-start justify-between gap-4 bg-neutral-950 px-6 py-5 text-white sm:px-8">
           <div><span className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-[.18em] text-blue-400"><ShieldCheck size={14} /> PayOS</span><h2 className="mt-2 text-2xl font-extrabold tracking-[-.03em]">Thanh toán bằng mã QR</h2></div>
-          {(modalState === 'pending' || modalState === 'failed') && <button type="button" onClick={closeModal} className="grid size-9 place-items-center rounded-xl bg-white/10 text-neutral-300 transition hover:bg-white/15 hover:text-white"><X size={18} /></button>}
+          {canClose && <button type="button" onClick={closeModal} className="grid size-9 place-items-center rounded-xl bg-white/10 text-neutral-300 transition hover:bg-white/15 hover:text-white"><X size={18} /></button>}
         </header>
 
         {modalState === 'loading' && (
@@ -127,6 +192,26 @@ const PayOSModal = ({
 
         {modalState === 'success' && (
           <div className="grid min-h-80 place-items-center p-8 text-center"><div><span className="mx-auto grid size-16 place-items-center rounded-2xl bg-emerald-100 text-emerald-700"><Check size={30} strokeWidth={3} /></span><strong className="mt-5 block text-xl text-neutral-950">Đã nhận thanh toán</strong><p className="mt-2 text-sm text-neutral-500">NexCinema đang phát hành vé điện tử của bạn.</p><Loader2 className="mx-auto mt-5 animate-spin text-neutral-400" size={18} /></div></div>
+        )}
+
+        {modalState === 'late_payment' && (
+          <div className="grid min-h-80 place-items-center p-8 text-center">
+            <div className="max-w-md">
+              <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-amber-100 text-amber-700"><AlertTriangle size={30} /></span>
+              <strong className="mt-5 block text-xl text-neutral-950">Đã nhận thanh toán sau thời hạn giữ ghế</strong>
+              <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+                Tiền của bạn đã được ghi nhận nhưng thời gian giữ ghế đã hết. Hệ thống đã tự động tạo yêu cầu hoàn tiền cho bạn.
+              </p>
+              <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row">
+                <button type="button" onClick={handleViewRefunds} className="rounded-xl bg-(--client-primary) px-5 py-3 text-xs font-bold text-white transition hover:bg-(--client-primary-hover)">
+                  Xem yêu cầu hoàn tiền
+                </button>
+                <button type="button" onClick={closeModal} className="rounded-xl border border-neutral-300 bg-white px-5 py-3 text-xs font-bold text-neutral-700 transition hover:bg-neutral-100">
+                  Đóng
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {modalState === 'failed' && (

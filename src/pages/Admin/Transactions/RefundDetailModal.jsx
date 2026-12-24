@@ -5,6 +5,20 @@ import { getPaymentMethodLabel } from '../../../utils/paymentMethodHelper';
 import { showSuccess } from '../../../utils/toastHelper';
 import { formatPrice } from './formatPrice';
 
+const formatVnDateTimeDisplay = (value) => {
+  if (!value) return '--';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '--';
+  return date.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+};
+
+const formatVnDateDisplay = (value) => {
+  if (!value) return '--';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '--';
+  return date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+};
+
 export default function RefundDetailModal({
   isDetailModalOpen,
   setIsDetailModalOpen,
@@ -85,6 +99,10 @@ export default function RefundDetailModal({
                 >
                   {activeRefund.GiaoDich?.MaGiaoDichNgoai || '--'}
                 </span>
+              </div>
+              <div className="col-span-2 flex items-center justify-between pt-2 border-t border-neutral-200/60">
+                <span className="text-neutral-500">Trạng thái phiếu đặt:</span>
+                <StatusBadge status={activeRefund.GiaoDich?.PhieuDatVe?.TrangThai || '--'} />
               </div>
             </div>
           </div>
@@ -220,6 +238,14 @@ export default function RefundDetailModal({
                 {activeRefund.LyDo}
               </div>
             </div>
+            {activeRefund.TrangThai === 'TU_CHOI' && activeRefund.LyDoTuChoi && (
+              <div className="flex flex-col gap-1 pt-1">
+                <span className="text-red-700 font-semibold">Lý do từ chối (LyDoTuChoi):</span>
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3 font-medium text-red-900 whitespace-pre-wrap">
+                  {activeRefund.LyDoTuChoi}
+                </div>
+              </div>
+            )}
             <div className="flex justify-between items-center pt-1">
               <span className="text-neutral-500">Trạng thái:</span>
               <StatusBadge status={activeRefund.TrangThai} />
@@ -227,13 +253,13 @@ export default function RefundDetailModal({
             <div className="flex justify-between">
               <span className="text-neutral-500">Ngày yêu cầu:</span>
               <span className="text-neutral-900 font-medium">
-                {activeRefund.NgayTao ? new Date(activeRefund.NgayTao).toLocaleString('vi-VN') : '--'}
+                {formatVnDateTimeDisplay(activeRefund.NgayTao)}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-neutral-500">Ngày xử lý:</span>
               <span className="text-neutral-900 font-medium">
-                {activeRefund.NgayHoanTien ? new Date(activeRefund.NgayHoanTien).toLocaleDateString('vi-VN') : '--'}
+                {formatVnDateDisplay(activeRefund.NgayHoanTien)}
               </span>
             </div>
           </div>
