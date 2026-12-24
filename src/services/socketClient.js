@@ -60,7 +60,7 @@ export const releaseSocketClient = () => {
   if (activeConsumers === 0 && socketInstance) {
     disconnectTimer = setTimeout(() => {
       disconnectTimer = null;
-      if (activeConsumers === 0 && socketInstance?.connected) {
+      if (activeConsumers === 0 && socketInstance) {
         socketInstance.disconnect();
       }
     }, 300);

@@ -32,7 +32,7 @@ import { formatShowtimeTime } from '../../../utils/showtimeHelper';
  *  maSuatChieu        – string (from ref, passed directly)
  *  onBackFromSeats    – () => void
  *  onBackFromPayment  – async () => void
- *  onConfirmBooking   – (seats, totalPrice, heldIds, maSuatChieu) => void
+ *  onConfirmBooking   – (seats, totalPrice, heldIds, maSuatChieu, expiresAt) => void
  *  onPaymentSuccess   – (bookingDetail, checkoutRes) => void
  *  onHome             – () => void (from TicketConfirmation)
  */

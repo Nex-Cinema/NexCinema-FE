@@ -10,6 +10,7 @@ import {
   useShowtimeSeatRealtime,
 } from '../../hooks/useShowtimeSeatRealtime';
 import { formatVND } from '../../utils/formatHelper';
+import { DEFAULT_HOLD_SECONDS } from '../../utils/paymentFlowHelper';
 import { isAislePosition, parseSeatMapStructure } from '../../utils/seatMapHelper';
 import { getSeat3DId } from '../../utils/seatMap3DHelper';
 
@@ -108,6 +109,10 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
   const showLoading = Boolean(showtimeId) && isLoading;
   const totalAmount = selectedSeats.reduce((total, seat) => total + seat.GiaVeTinhToan, 0);
   const selectedCapacity = selectedSeats.reduce((total, seat) => total + getSeatCapacity(seat), 0);
+  const parsedHoldMinutes = Number(seatMapData?.ThoiGianGiuGhePhut);
+  const holdDurationMinutes = Number.isFinite(parsedHoldMinutes) && parsedHoldMinutes > 0
+    ? parsedHoldMinutes
+    : Math.round(DEFAULT_HOLD_SECONDS / 60);
 
   useEffect(() => {
     if (!showtimeId) return undefined;
@@ -197,8 +202,12 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
       isHoldingRef.current = true;
       setIsHolding(true);
       const seatIds = selectedSeats.map((seat) => seat.MaGheSuatChieu);
-      await holdSeats(showtimeId, seatIds);
-      onConfirmBooking(selectedSeats, totalAmount, seatIds, showtimeId);
+      const holdResult = await holdSeats(showtimeId, seatIds);
+      const holdExpiresAt =
+        holdResult?.ThoiGianHetHan
+        || holdResult?.DanhSachGhe?.[0]?.ThoiGianGiuGhe
+        || null;
+      onConfirmBooking(selectedSeats, totalAmount, seatIds, showtimeId, holdExpiresAt);
     } catch (error) {
       if (error.response?.status === 401) {
         toast.error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
@@ -221,7 +230,7 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
       <aside className="flex min-h-fit flex-col overflow-visible rounded-2xl bg-white p-3.5 text-left shadow-sm ring-1 ring-black/5 lg:min-h-0 lg:overflow-hidden">
         <button onClick={onBack} className="mb-3 flex items-center gap-1 text-xs font-semibold text-neutral-500 transition-colors hover:text-neutral-950"><ChevronLeft size={15} /> Quay lại chi tiết</button>
         <div className="mb-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-xs font-semibold text-neutral-600">
-          <Clock size={15} className="text-(--client-primary)" /><span className="flex-1">Hạn thanh toán</span><strong className="rounded-full bg-white px-2 py-1 text-[10px] text-(--client-primary)">10 phút</strong>
+          <Clock size={15} className="text-(--client-primary)" /><span className="flex-1">Hạn thanh toán</span><strong className="rounded-full bg-white px-2 py-1 text-[10px] text-(--client-primary)">{showLoading && !seatMapData ? '…' : `${holdDurationMinutes} phút`}</strong>
         </div>
         <p className="mb-2 text-[10px] font-bold uppercase tracking-[.14em] text-neutral-500">Chọn suất chiếu</p>
         <div className="min-h-0 space-y-2 overflow-y-auto pr-1">

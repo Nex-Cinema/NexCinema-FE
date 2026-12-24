@@ -154,5 +154,15 @@ describe('paymentFlowHelper', () => {
 
     assert.match(holdHook, /setHoldAutoExpirePaused/);
     assert.match(holdHook, /heldSeatIdsRef\.current = \[\]/);
+
+    const seatSelection = await readFile(new URL('../src/pages/Client/SeatSelection.jsx', import.meta.url), 'utf8');
+    assert.match(seatSelection, /const holdResult = await holdSeats\(showtimeId, seatIds\)/);
+    assert.match(seatSelection, /holdResult\?\.ThoiGianHetHan/);
+    assert.match(seatSelection, /ThoiGianGiuGhe/);
+    assert.match(seatSelection, /onConfirmBooking\(selectedSeats, totalAmount, seatIds, showtimeId, holdExpiresAt\)/);
+    assert.match(seatSelection, /seatMapData\?\.ThoiGianGiuGhePhut/);
+    assert.match(seatSelection, /showLoading && !seatMapData/);
+    assert.match(seatSelection, /\$\{holdDurationMinutes\} phút/);
+    assert.doesNotMatch(seatSelection, />10 phút<\/strong>/);
   });
 });
