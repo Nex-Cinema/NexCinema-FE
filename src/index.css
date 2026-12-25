@@ -6,7 +6,10 @@
 @import "./styles/concierge.css";
 @import "./styles/call.css";
 @import "./styles/callBooking.css";
+@import "./styles/booking.css";
 @import "./styles/callSeating.css";
+@import "./styles/film.css";
+@import "./styles/wallet.css";
 @import "./styles/motion.css";
 
 @layer base {

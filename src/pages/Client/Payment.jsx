@@ -1,22 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Check, ChevronLeft, Clock3, CreditCard, Landmark, LockKeyhole, ShieldCheck, Ticket } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, ChevronLeft, Clock3, CreditCard, Landmark, LockKeyhole, ShieldCheck, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { Link } from 'react-router-dom';
+import { checkoutAttempt, validatePayOSOrder } from '../../utils/checkout';
+import { extractApiErrorMessage, getErrorStatusCode, getPaymentErrorMessage, isPaymentTtlSufficient } from '../../utils/paymentFlowHelper';
 
-import { realCheckout } from '../../api/bookingApi';
+import { realCheckout, simulatedCheckout } from '../../api/bookingApi';
 import { getBookingDetail } from '../../api/bookingHistoryApi';
-import { createPayOSPayment, createVNPayPayment, getPaymentGateways } from '../../api/paymentApi';
-import MovieImage from '../../components/Client/MovieImage';
+import { createPayOSPayment, createVNPayPayment } from '../../api/paymentApi';
+import ReviewTicket from '../../components/payment/ReviewTicket';
 import PayOSModal from '../../components/payment/PayOSModal';
+import { usePayOSOrder, usePaymentMethods } from '../../hooks/customer/useCheckout';
 import { formatVND } from '../../utils/formatHelper';
-import {
-  createIdempotencyKey,
-  extractApiErrorMessage,
-  getErrorStatusCode,
-  getPaymentErrorMessage,
-  isPaymentTtlSufficient,
-} from '../../utils/paymentFlowHelper';
+import { hostedPreview } from '../../utils/hostedPreview';
 
+// An explicit local-only QA action uses the existing server-side simulator.
+// Vite removes this path from production builds. Only the server can issue a ticket.
+const allowSimulation = import.meta.env.DEV && import.meta.env.VITE_LOCAL_TICKET_DEMO === 'true';
 const paymentOptions = [
   {
     id: 'VNPAY',
@@ -24,22 +24,16 @@ const paymentOptions = [
     description: 'Thẻ ATM nội địa và OTP thử nghiệm',
     badge: 'Khuyên dùng',
     icon: CreditCard,
-    iconClass: 'bg-[#e21d2b] text-white',
-    securityTitle: 'Bạn sẽ thanh toán trên VNPay Sandbox',
-    securityDescription: 'NexCinema không lưu số thẻ hoặc mã OTP. Sau thanh toán, bạn sẽ được đưa về trang xác nhận vé.',
+    iconClass: 'bg-(--client-primary) text-white',
   },
   {
     id: 'PAYOS',
     label: 'PayOS',
-    description: 'Quét QR hoặc chuyển khoản ngân hàng',
+    description: 'Quét mã VietQR hoặc mở PayOS',
     icon: Landmark,
-    iconClass: 'bg-[#2f70e8] text-white',
-    securityTitle: 'Bạn sẽ thanh toán qua PayOS (VietQR)',
-    securityDescription: 'Quét mã QR bằng ứng dụng ngân hàng. Hệ thống sẽ tự động xác nhận và phát hành vé ngay sau khi nhận tiền.',
+    iconClass: 'bg-blue-600 text-white',
   },
 ];
-
-const INVALID_PENDING_BOOKING_PATTERN = /không còn ở trạng thái chờ|đã hết hạn|đã bị hủy/i;
 
 const Payment = ({
   movie,
@@ -48,123 +42,96 @@ const Payment = ({
   selectedSeats,
   amount,
   formatTime,
-  timeLeft = 600,
-  onBack,
-  onPaymentSuccess,
-  onSyncExpiry,
+  timeLeft,
+  syncDeadline,
   onSetHoldAutoExpirePaused,
   onClearHold,
+  onExitCheckout,
+  onBack,
+  onPaymentSuccess,
+  onCallUpdate,
   maSuatChieu,
   heldSeatIds,
 }) => {
-  const navigate = useNavigate();
-  const [paymentMethod, setPaymentMethod] = useState('VNPAY');
+  const { methods, method: paymentMethod, select, failed, retry } = usePaymentMethods();
+  const submittingRef = useRef(false);
+  const checkoutSession = useRef(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPayOSModal, setShowPayOSModal] = useState(false);
   const [payOSData, setPayOSData] = useState(null);
-  const [latePaymentDetected, setLatePaymentDetected] = useState(false);
-  const [gatewayAvailability, setGatewayAvailability] = useState(null);
-  // Lưu âm thầm đơn chờ theo phiên giữ ghế để đổi cổng PayOS <-> VNPay mà không tạo trùng đơn.
-  const [checkoutSession, setCheckoutSession] = useState({ key: '', method: '', idempotencyKey: '', booking: null });
-  const submittingRef = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+  const available = hostedPreview ? [] : paymentOptions.filter(option => methods?.[option.id]);
+  const hasGateway = available.length > 0;
+  const demo = allowSimulation && methods && !hasGateway;
+  const busy = isSubmitting || leaving;
+  const clock = [Math.floor(timeLeft / 60), timeLeft % 60].map(n => String(n).padStart(2, '0')).join(':');
+  const goBack = async () => {
+    if (busy) return;
+    setLeaving(true);
+    try { await onBack(); } finally { setLeaving(false); }
+  };
 
-  const sessionKey = `${maSuatChieu || ''}:${[...(heldSeatIds || [])].sort().join(',')}`;
-  const activeBooking = checkoutSession.key === sessionKey ? checkoutSession.booking : null;
-  const canPayByTtl = isPaymentTtlSufficient(timeLeft);
-  const selectedOption = paymentOptions.find((option) => option.id === paymentMethod) || paymentOptions[0];
-
-  useEffect(() => {
-    onSetHoldAutoExpirePaused?.(showPayOSModal || latePaymentDetected);
-    return () => { onSetHoldAutoExpirePaused?.(false); };
-  }, [latePaymentDetected, onSetHoldAutoExpirePaused, showPayOSModal]);
-
-  useEffect(() => {
-    let ignore = false;
-    getPaymentGateways()
-      .then((gateways) => {
-        if (ignore) return;
-        const availability = Object.fromEntries(gateways.map((gateway) => [gateway.provider, gateway.available]));
-        setGatewayAvailability(availability);
-        if (!availability.VNPAY && availability.PAYOS) setPaymentMethod('PAYOS');
-      })
-      .catch(() => { if (!ignore) setGatewayAvailability({ PAYOS: false, VNPAY: false }); });
-    return () => { ignore = true; };
-  }, []);
-
-  const isGatewayAvailable = (provider) => gatewayAvailability?.[provider] === true;
-  const formatTimeSeconds = (seconds) => `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
-
-  const ensurePendingBookingId = async () => {
-    if (activeBooking?.maPhieuDat) {
-      return activeBooking.maPhieuDat;
+  const ensurePendingBooking = async () => {
+    const attempt = checkoutAttempt(checkoutSession.current, maSuatChieu, heldSeatIds, amount, paymentMethod);
+    checkoutSession.current = attempt;
+    if (attempt.booking) return attempt.booking;
+    const order = await realCheckout({
+      MaSuatChieu: maSuatChieu,
+      DanhSachMaGheSuatChieu: heldSeatIds,
+      TongTienDuKien: amount,
+      PhuongThucThanhToan: paymentMethod,
+    }, attempt.idempotencyKey);
+    if (!order?.MaPhieuDat || order.TongTien !== amount) {
+      throw new Error('Tổng tiền đã thay đổi. Hãy kiểm tra lại ghế trước khi tiếp tục.');
     }
-
-    const canReuseKey =
-      checkoutSession.key === sessionKey &&
-      checkoutSession.idempotencyKey &&
-      checkoutSession.method === paymentMethod;
-    const idempotencyKey = canReuseKey
-      ? checkoutSession.idempotencyKey
-      : createIdempotencyKey();
-
-    setCheckoutSession({ key: sessionKey, method: paymentMethod, idempotencyKey, booking: null });
-
-    const checkoutRes = await realCheckout(
-      {
-        MaSuatChieu: maSuatChieu,
-        DanhSachMaGheSuatChieu: heldSeatIds,
-        PhuongThucThanhToan: paymentMethod,
-      },
-      idempotencyKey,
-    );
-
-    const booking = {
-      maPhieuDat: checkoutRes.MaPhieuDat,
-      hetHanLuc: checkoutRes.HetHanLuc || null,
-    };
-    setCheckoutSession({ key: sessionKey, method: paymentMethod, idempotencyKey, booking });
-    onSyncExpiry?.(booking.hetHanLuc);
-    return booking.maPhieuDat;
+    syncDeadline(order.HetHanLuc);
+    attempt.booking = order.MaPhieuDat;
+    return attempt.booking;
   };
 
   const handleConfirmPayment = async () => {
-    if (submittingRef.current || latePaymentDetected) return;
+    if (hostedPreview || submittingRef.current || latePaymentDetected || busy || !timeLeft || (!demo && !methods?.[paymentMethod])) return;
+    if (resume) {
+      setShowPayOSModal(true);
+      return;
+    }
+    if (tooLate) return;
     if (!maSuatChieu) return toast.error('Không tìm thấy thông tin suất chiếu!');
     if (!heldSeatIds?.length) return toast.error('Không tìm thấy danh sách ghế đang giữ!');
-    if (!canPayByTtl) {
-      return toast.error('Thời gian giữ ghế sắp hết. Vui lòng quay lại chọn ghế để tiếp tục.');
-    }
 
     submittingRef.current = true;
     setIsSubmitting(true);
-    const providerLabel = selectedOption.label;
+    const providerLabel = demo ? 'thử nghiệm' : paymentMethod === 'VNPAY' ? 'VNPay Sandbox' : 'PayOS';
     const toastId = toast.loading(`Đang khởi tạo giao dịch ${providerLabel}...`);
     try {
-      const maPhieuDat = await ensurePendingBookingId();
-
+      if (demo) {
+        const receipt = await simulatedCheckout({
+          MaSuatChieu: maSuatChieu, DanhSachMaGheSuatChieu: heldSeatIds, TongTienDuKien: amount,
+          PhuongThucThanhToan: 'TIEN_MAT', KetQuaThanhToan: 'THANH_CONG',
+        });
+        onClearHold?.();
+        const detail = await getBookingDetail(receipt.MaPhieuDat).catch(() => null);
+        onPaymentSuccess({ ...receipt, ...detail, demo: true });
+        toast.dismiss(toastId);
+        return;
+      }
+      const bookingId = await ensurePendingBooking();
       if (paymentMethod === 'VNPAY') {
-        const vnpayPayment = await createVNPayPayment(maPhieuDat);
+        const vnpayPayment = await createVNPayPayment(bookingId);
         if (!vnpayPayment?.paymentUrl) throw new Error('VNPay không trả về URL thanh toán.');
         toast.dismiss(toastId);
-        // Ngừng bộ đếm giữ ghế mà không gọi hủy ghế khi chuyển sang trang cổng thanh toán.
         onClearHold?.();
         window.location.assign(vnpayPayment.paymentUrl);
         return;
       }
 
-      const payosPaymentRes = await createPayOSPayment(maPhieuDat);
+      const payosPaymentRes = await createPayOSPayment(bookingId);
       toast.dismiss(toastId);
-      setPayOSData(payosPaymentRes);
+      setPayOSData(validatePayOSOrder(payosPaymentRes, bookingId, amount, timeLeft));
       setShowPayOSModal(true);
     } catch (error) {
-      const status = getErrorStatusCode(error);
-      const rawMessage = extractApiErrorMessage(error, '');
-      if (status === 404 || INVALID_PENDING_BOOKING_PATTERN.test(rawMessage)) {
-        setCheckoutSession((prev) => (
-          prev.key === sessionKey
-            ? { key: sessionKey, method: '', idempotencyKey: '', booking: null }
-            : prev
-        ));
+      if (getErrorStatusCode(error) === 404 || /không còn ở trạng thái chờ|đã hết hạn|đã bị hủy/i.test(extractApiErrorMessage(error))) {
+        checkoutSession.current = null;
       }
       toast.error(getPaymentErrorMessage(error, providerLabel));
       toast.dismiss(toastId);
@@ -174,16 +141,10 @@ const Payment = ({
     }
   };
 
-  const handlePayOSLatePayment = useCallback(() => {
-    setLatePaymentDetected(true);
+  const handlePayOSSettlement = async (statusRes, state) => {
+    // Stop automatic release before fetching ticket details or leaving checkout.
     onClearHold?.();
-  }, [onClearHold]);
-
-  const handlePayOSTimeout = useCallback(() => {
-    setShowPayOSModal(false);
-  }, []);
-
-  const handlePayOSSuccess = async (statusRes) => {
+    if (state === 'late_payment') return;
     setShowPayOSModal(false);
     setIsSubmitting(true);
     const toastId = toast.loading('Đang tải chi tiết vé đặt thành công...');
@@ -193,7 +154,7 @@ const Payment = ({
       toast.dismiss(toastId);
       onPaymentSuccess(detailData, { MaPhieuDat: targetPhieuDat });
     } catch {
-      toast.error('Không thể tải chi tiết mã vé từ máy chủ. Đang chuyển sang màn hình xác nhận...');
+      toast.error('Không thể tải chi tiết mã vé từ máy chủ. Hãy kiểm tra lại trong mục Vé của tôi.');
       toast.dismiss(toastId);
       onPaymentSuccess(null, { MaPhieuDat: statusRes.maPhieuDat || payOSData?.maPhieuDat });
     } finally {
@@ -201,143 +162,120 @@ const Payment = ({
     }
   };
 
-  const selectedSeatLabels = selectedSeats.map((seat) => (typeof seat === 'object' ? seat.TenGhe : seat)).join(', ');
-  const guestCount = selectedSeats.reduce((total, seat) => total + (typeof seat === 'object' ? Math.max(1, Number(seat.SucChua) || 1) : 1), 0);
-  const movieTitle = movie?.title || movie?.TenPhim || 'Phim đang chọn';
-  const showShortExpiryWarning = timeLeft > 0 && !canPayByTtl;
-
+  const qr = usePayOSOrder(payOSData, timeLeft, handlePayOSSettlement, () => {
+    checkoutSession.current = null;
+  });
+  const latePaymentDetected = qr.state === 'late_payment';
+  const resume = Boolean(payOSData && !qr.terminal);
+  const tooLate = !demo && !resume && !isPaymentTtlSufficient(timeLeft);
+  useEffect(() => {
+    onSetHoldAutoExpirePaused?.(resume);
+    return () => onSetHoldAutoExpirePaused?.(false);
+  }, [resume, onSetHoldAutoExpirePaused]);
+  useEffect(() => {
+    if (!onCallUpdate || !payOSData || qr.state === 'success') return;
+    const status = qr.state === 'late_payment' ? 'Rạp đã nhận tiền nhưng chưa cấp vé. Không chuyển tiền lại. Hãy xem mục Hoàn tiền.' :
+      qr.state === 'checking' ? 'QR đã hết hạn. Đang đối soát giao dịch.' :
+      qr.state === 'failed' ? 'QR PayOS đã hết hạn hoặc giao dịch thất bại.' :
+      qr.state === 'unknown' ? 'Chưa kết nối được. Đừng chuyển tiền lần nữa nếu đã chuyển.' :
+      showPayOSModal ? 'Đang hiện QR thanh toán PayOS. Chờ xác nhận. Chưa xuất vé.' : 'Khách vừa thu QR. Đang kiểm tra giao dịch.';
+    onCallUpdate('Cập nhật màn hình. ' + status);
+  }, [onCallUpdate, payOSData, qr.state, showPayOSModal]);
+  if (onCallUpdate && payOSData && showPayOSModal) {
+    return <PayOSModal inline order={payOSData} state={qr.state} timeLeft={qr.seconds} onClose={() => setShowPayOSModal(false)} />;
+  }
+  if (latePaymentDetected && !showPayOSModal) {
+    return (
+      <section role="alert" className="mx-auto max-w-md rounded-2xl bg-white p-6 text-center shadow-lg">
+        <h1 className="text-xl font-bold">Đã nhận tiền, vé chưa được cấp</h1>
+        <p className="my-4 text-sm leading-relaxed">Bạn không cần thanh toán lại. Kiểm tra trạng thái hoàn tiền hoặc liên hệ rạp với mã đơn {payOSData.maPhieuDat}.</p>
+        <Link className="client-primary-button" to="/profile" state={{ activeTab: 'refunds' }} onClick={onExitCheckout}>
+          Xem yêu cầu hoàn tiền
+        </Link>
+      </section>
+    );
+  }
+  const action = isSubmitting ? 'Đang xử lý…' : demo ? 'Xác nhận vé thử'
+    : resume ? 'Mở lại mã QR' : `Thanh toán ${formatVND(amount)}`;
   return (
-    <div className="mx-auto w-full max-w-6xl animate-in text-left fade-in duration-500">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={onBack}
-            className="mb-4 flex items-center gap-1 text-xs font-bold text-neutral-500 transition-colors hover:text-neutral-950 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <ChevronLeft size={15} /> Quay lại chọn ghế
-          </button>
-          <span className="text-[10px] font-black uppercase tracking-[.2em] text-(--client-primary)">Bước cuối cùng</span>
-          <h1 className="mt-1 text-3xl font-extrabold tracking-[-.04em] text-neutral-950 sm:text-4xl">Xác nhận & thanh toán</h1>
-        </div>
-        <div className="flex items-center gap-3 rounded-2xl bg-neutral-950 px-4 py-3 text-white shadow-[0_14px_30px_rgba(23,23,23,.15)]">
-          <span className="grid size-9 place-items-center rounded-xl bg-white/10 text-red-400"><Clock3 size={17} /></span>
-          <div><small className="block text-[9px] font-bold uppercase tracking-[.14em] text-neutral-400">Giữ ghế còn lại</small><strong className="font-mono text-lg tracking-[.08em]">{formatTimeSeconds(timeLeft)}</strong></div>
-        </div>
-      </div>
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(360px,.92fr)]">
-        <section className="rounded-[28px] bg-white p-5 shadow-[0_18px_50px_rgba(23,23,23,.07)] ring-1 ring-black/5 sm:p-7">
-          <div className="mb-5 flex items-start justify-between gap-4">
-            <div><p className="text-[10px] font-black uppercase tracking-[.18em] text-neutral-400">Phương thức</p><h2 className="mt-1 text-xl font-extrabold tracking-tight text-neutral-950">Bạn muốn thanh toán thế nào?</h2></div>
-            <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-red-50 text-(--client-primary)"><LockKeyhole size={18} /></span>
+    <div className="mx-auto w-full max-w-6xl text-left">
+      <header className="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-2 sm:mb-6">
+        <button type="button" onClick={goBack} disabled={busy}
+          className="flex min-h-10 items-center gap-1 justify-self-start text-xs font-semibold text-neutral-700 hover:text-neutral-950">
+          <ChevronLeft size={15} /> Quay lại chọn ghế
+        </button>
+        <div className={`flex items-center gap-1.5 rounded-xl px-2.5 py-2 sm:row-span-2 sm:gap-3 sm:px-4 sm:py-3 ${timeLeft <= 60 ? 'bg-red-50 text-red-800' : 'bg-neutral-950 text-white'}`}>
+          <Clock3 size={16} aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-x-2 sm:block">
+            <span className="block text-[11px] font-medium">Giữ ghế<span className="hidden sm:inline"> còn lại</span></span>
+            <strong role="timer" aria-label="Thời gian giữ ghế còn lại" className="font-mono text-sm font-bold tracking-wide sm:text-lg">{clock}</strong>
           </div>
+        </div>
+        <h1 className="col-span-2 text-2xl font-extrabold tracking-[-.04em] text-neutral-950 sm:col-span-1 sm:text-4xl">Xác nhận & thanh toán</h1>
+        <span role="status" className="sr-only">{timeLeft <= 60 && 'Thời gian giữ chỗ còn dưới một phút.'}</span>
+      </header>
 
-          <div className="space-y-3">
-            {paymentOptions.map((option) => {
-              const available = isGatewayAvailable(option.id);
+      <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(360px,.92fr)]">
+        <ReviewTicket movie={movie} currentSlot={currentSlot} selectedDateId={selectedDateId}
+          selectedSeats={selectedSeats} formatTime={formatTime} amount={amount} />
+        <section className="rounded-[22px] bg-white p-4 shadow-lg ring-1 ring-black/5 sm:rounded-[28px] sm:p-7 lg:order-1">
+          <div className="mb-2 flex items-center justify-between gap-2 sm:mb-5">
+            <h2 className="text-base font-extrabold tracking-tight text-neutral-950 min-[370px]:text-lg sm:text-xl">{demo ? 'Thử quy trình nhận vé' : 'Phương thức thanh toán'}</h2>
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-red-50 text-(--client-primary)"><LockKeyhole size={17} /></span>
+          </div>
+          {failed ? <div>
+            <p role="alert" className="text-sm leading-relaxed">Chưa tải được phương thức thanh toán. Bạn có thể thử lại trong thời gian giữ ghế.</p>
+            <button type="button" className="client-secondary-button mt-4" onClick={retry}><RefreshCw size={16} /> Thử lại</button>
+          </div> : !methods && <p role="status">Đang tải phương thức thanh toán…</p>}
+          {hasGateway && <div className="space-y-3">
+            {available.map((option) => {
               const active = paymentMethod === option.id;
               const Icon = option.icon;
               return (
                 <button
                   type="button"
                   key={option.id}
-                  disabled={!available || isSubmitting}
-                  onClick={() => setPaymentMethod(option.id)}
-                  className={`group flex w-full items-center gap-4 rounded-2xl p-4 text-left ring-1 transition-all duration-300 ease-[cubic-bezier(.32,.72,0,1)] ${active ? 'bg-red-50/70 ring-red-200 shadow-[0_12px_28px_rgba(215,25,32,.08)]' : 'bg-neutral-50 ring-neutral-200 hover:-translate-y-0.5 hover:bg-white hover:ring-neutral-300'} ${available ? '' : 'cursor-not-allowed opacity-45'}`}
+                  aria-pressed={active}
+                  disabled={busy || resume || latePaymentDetected}
+                  onClick={() => select(option.id)}
+                  className={`group flex w-full items-center gap-3 rounded-2xl p-3 sm:p-4 text-left ring-1 transition-all duration-300 ease-[cubic-bezier(.32,.72,0,1)] ${active ? 'bg-red-50/70 ring-red-200 shadow-[0_12px_28px_rgba(215,25,32,.08)]' : 'bg-neutral-50 ring-neutral-200 hover:-translate-y-0.5 hover:bg-white hover:ring-neutral-300'}`}
                 >
                   <span className={`grid size-12 shrink-0 place-items-center rounded-2xl ${option.iconClass}`}><Icon size={21} strokeWidth={1.8} /></span>
-                  <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><strong className="text-sm text-neutral-950 sm:text-base">{option.label}</strong>{option.badge && available && <em className="rounded-full bg-white px-2 py-1 text-[8px] font-black not-italic uppercase tracking-wider text-(--client-primary) ring-1 ring-red-100">{option.badge}</em>}</span><small className="mt-1 block text-[11px] font-medium text-neutral-500">{available ? option.description : 'Cổng thanh toán chưa được cấu hình'}</small></span>
+                  <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><strong className="text-sm text-neutral-950 sm:text-base">{option.label}</strong>{option.badge && <em className="rounded-full bg-white px-2 py-1 text-[8px] font-black not-italic uppercase tracking-wider text-(--client-primary) ring-1 ring-red-100">{option.badge}</em>}</span><small className="mt-1 block text-[11px] font-medium text-neutral-600">{option.description}</small></span>
                   <span className={`grid size-6 shrink-0 place-items-center rounded-full border transition ${active ? 'border-(--client-primary) bg-(--client-primary) text-white' : 'border-neutral-300 bg-white text-transparent'}`}><Check size={13} strokeWidth={3} /></span>
                 </button>
               );
             })}
-          </div>
+          </div>}
 
-          <div className="mt-5 flex items-start gap-3 rounded-2xl bg-neutral-950 p-4 text-neutral-300">
-            <ShieldCheck size={18} className="mt-0.5 shrink-0 text-emerald-400" />
-            <p className="text-[11px] leading-relaxed">
-              <strong className="block text-xs text-white">{selectedOption.securityTitle}</strong>
-              {selectedOption.securityDescription}
-            </p>
-          </div>
-
-          {latePaymentDetected && (
-            <div role="alert" className="mt-4 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-              <div className="flex items-start gap-2">
-                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
-                <p className="leading-relaxed">
-                  <strong>Đã nhận thanh toán sau thời hạn giữ ghế.</strong> Hệ thống đã tự động tạo yêu cầu hoàn tiền cho bạn; vui lòng theo dõi tiến độ tại mục Yêu cầu hoàn tiền.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate('/profile', { state: { activeTab: 'refunds' } })}
-                className="w-fit rounded-lg bg-amber-600 px-3.5 py-2 font-bold text-white transition hover:bg-amber-700"
-              >
-                Xem yêu cầu hoàn tiền
-              </button>
+          {methods && <div className={`flex items-start gap-2.5 rounded-2xl p-3 text-neutral-700 sm:p-4 ${hasGateway ? 'mt-3 bg-neutral-50 max-[370px]:p-2' : 'bg-stone-100'}`}>
+            <ShieldCheck size={18} className="mt-0.5 shrink-0 text-emerald-800" />
+            <div className="text-[13px] leading-relaxed sm:text-sm">
+              {hostedPreview ? <><strong className="block text-neutral-950">Bản trải nghiệm chỉ giữ chỗ</strong>
+                Ghế sẽ tự trả khi hết giờ. Bạn có thể chọn “Quay lại chọn ghế” để trả ngay. NexCinema không thu tiền hay phát hành vé thật.</>
+              : demo ? <><strong className="block text-neutral-950">Chế độ thử nghiệm cục bộ</strong>
+                Xác nhận sẽ tạo vé thử và đánh dấu ghế đã đặt. Không thu tiền. Vé không có giá trị vào rạp.</>
+                : payOSData && qr.state === 'failed' ? <p role="alert">Giao dịch chưa hoàn tất. Nếu đã chuyển tiền, hãy kiểm tra vé hoặc liên hệ rạp trước khi thử lại.</p>
+                  : resume ? <p role="status">{qr.state === 'unknown' ? 'Chưa kết nối được. Nex đang kiểm tra lại.' : 'Đang chờ xác nhận từ PayOS.'} Nếu đã chuyển tiền, bạn không cần thanh toán lại.</p>
+                    : hasGateway ? paymentMethod === 'VNPAY' ? 'Bạn sẽ chuyển sang trang VNPay để xác nhận.' + (onCallUpdate ? ' Rời trang sẽ kết thúc cuộc gọi.' : '') : 'Quét mã QR và kiểm tra số tiền trước khi chuyển khoản.'
+                      : <><strong className="block text-neutral-950">Chưa có phương thức thanh toán khả dụng</strong>
+                        Bạn có thể quay lại để trả ghế và thử lại sau.</>}
             </div>
-          )}
+          </div>}
 
-          {showShortExpiryWarning && !latePaymentDetected && (
-            <p role="alert" className="mt-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
-              <AlertTriangle size={15} className="shrink-0 text-amber-600" />
-              Thời gian giữ ghế còn dưới 30 giây. Vui lòng quay lại chọn ghế để tiếp tục.
-            </p>
-          )}
-
-          <button
-            type="button"
-            onClick={handleConfirmPayment}
-            disabled={isSubmitting || latePaymentDetected || !isGatewayAvailable(paymentMethod) || !canPayByTtl}
-            className="group mt-5 flex min-h-14 w-full items-center justify-between rounded-2xl bg-(--client-primary) py-2 pl-5 pr-2 text-sm font-extrabold text-white shadow-[0_14px_30px_rgba(215,25,32,.22)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-(--client-primary-hover) disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <span>{isSubmitting ? 'Đang khởi tạo giao dịch…' : `Thanh toán ${formatVND(amount)}`}</span>
-            <span className="grid size-10 place-items-center rounded-xl bg-white/15 transition-transform duration-300 group-hover:translate-x-0.5"><ArrowRight size={18} /></span>
-          </button>
+          {hasGateway && tooLate && !latePaymentDetected && !isSubmitting && <p role="alert" className="mt-3 text-sm text-red-800">
+            Thời gian giữ ghế sắp hết. Vui lòng quay lại chọn ghế để tiếp tục.
+          </p>}
+          {(demo || hasGateway) && <button type="button" onClick={handleConfirmPayment}
+            disabled={busy || tooLate || !timeLeft || (!demo && !methods[paymentMethod])}
+            className="group mt-4 flex min-h-12 w-full items-center justify-between rounded-xl bg-(--client-primary) p-1.5 pl-4 text-sm font-bold text-white hover:bg-(--client-primary-hover) disabled:opacity-60 sm:min-h-14">
+            <span>{action}</span>
+            <span className="grid size-9 place-items-center rounded-lg bg-white/15"><ArrowRight size={18} /></span>
+          </button>}
         </section>
-
-        <aside className="overflow-hidden rounded-[28px] bg-neutral-950 text-white shadow-[0_24px_60px_rgba(23,23,23,.18)]">
-          <div className="relative h-48 overflow-hidden">
-            <MovieImage movie={movie} src={movie?.poster_path || movie?.HinhAnh} alt={`Poster ${movieTitle}`} className="size-full object-cover opacity-55" />
-            <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/35 to-transparent" />
-            <div className="absolute inset-x-5 bottom-5"><span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.14em] backdrop-blur"><Ticket size={12} /> Vé của bạn</span><h2 className="mt-3 line-clamp-2 text-2xl font-extrabold leading-tight tracking-[-.03em]">{movieTitle}</h2></div>
-          </div>
-
-          <div className="p-5 sm:p-6">
-            <div className="grid grid-cols-2 gap-x-5 gap-y-5">
-              <div><small className="block text-[9px] font-bold uppercase tracking-[.14em] text-neutral-500">Suất chiếu</small><strong className="mt-1 block text-sm">{formatTime(currentSlot?.GioChieu || currentSlot?.time)} · {selectedDateId}</strong></div>
-              <div><small className="block text-[9px] font-bold uppercase tracking-[.14em] text-neutral-500">Phòng chiếu</small><strong className="mt-1 block text-sm">{currentSlot?.TenPhong || 'Đang cập nhật'}</strong></div>
-              <div><small className="block text-[9px] font-bold uppercase tracking-[.14em] text-neutral-500">Số khách</small><strong className="mt-1 block text-sm">{guestCount} người · 2D</strong></div>
-              <div><small className="block text-[9px] font-bold uppercase tracking-[.14em] text-neutral-500">Ghế</small><strong className="mt-1 block text-sm text-red-400">{selectedSeatLabels || 'Chưa chọn'}</strong></div>
-            </div>
-
-            <div className="my-6 border-t border-dashed border-white/15" />
-            <div className="flex items-end justify-between gap-4"><div><small className="block text-[9px] font-bold uppercase tracking-[.14em] text-neutral-500">Tổng thanh toán</small><span className="mt-1 block text-xs text-neutral-400">Đã bao gồm phí dịch vụ</span></div><strong className="text-2xl font-black tracking-tight text-red-400">{formatVND(amount)}</strong></div>
-          </div>
-        </aside>
       </div>
-
-      {showPayOSModal && payOSData && (
-        <PayOSModal
-          key={payOSData.maGiaoDich || payOSData.orderCode}
-          isOpen={showPayOSModal}
-          onClose={() => setShowPayOSModal(false)}
-          maGiaoDich={payOSData.maGiaoDich}
-          qrCode={payOSData.qrCode}
-          checkoutUrl={payOSData.checkoutUrl}
-          orderCode={payOSData.orderCode}
-          amount={payOSData.amount}
-          expiresAt={payOSData.expiresAt}
-          onSuccess={handlePayOSSuccess}
-          onPaymentConfirmed={onClearHold}
-          onLatePaymentExit={handlePayOSLatePayment}
-          onCancel={() => setShowPayOSModal(false)}
-          onTimeout={handlePayOSTimeout}
-        />
-      )}
+      {payOSData && showPayOSModal && <PayOSModal order={payOSData} state={qr.state} timeLeft={qr.seconds}
+        onClose={() => setShowPayOSModal(false)} />}
     </div>
   );
 };

@@ -1,31 +1,38 @@
 import { useMemo, useState } from 'react';
+import { upcoming } from '../../utils/cinemaCalendar';
+import useCinemaClock from './useCinemaClock';
 
 const DAYS_OF_WEEK = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const toDateId = (value) => new Date(value).toISOString().slice(0, 10);
 
 /** Gom suất chiếu theo ngày và quản lý lựa chọn hiện tại. */
-const useMovieShowtimes = (showtimes = [], preferredShowtimeId) => {
-  const [selection, setSelection] = useState({ dateId: '', slotIndex: 0 });
+const useMovieShowtimes = (showtimes = [], preferredShowtimeId, browsing) => {
+  const now = useCinemaClock(browsing);
+  const [selection, setSelection] = useState({ dateId: '', slotId: '' });
 
-  const groupedShowtimes = useMemo(() => showtimes.reduce((groups, showtime) => {
+  const future = useMemo(() => {
+    return showtimes.filter(slot => upcoming(slot, now)).sort((a, b) => a.GioChieu.localeCompare(b.GioChieu));
+  }, [showtimes, now]);
+
+  const groupedShowtimes = useMemo(() => future.reduce((groups, showtime) => {
     const dateId = toDateId(showtime.NgayChieu);
     groups[dateId] ??= [];
     groups[dateId].push(showtime);
     return groups;
-  }, {}), [showtimes]);
+  }, {}), [future]);
 
   const realDates = useMemo(() => Object.keys(groupedShowtimes).sort().map((dateId) => {
     const date = new Date(dateId);
-    return { id: dateId, dayName: DAYS_OF_WEEK[date.getDay()], dateNum: date.getDate() };
+    return { id: dateId, dayName: DAYS_OF_WEEK[date.getUTCDay()], dateNum: date.getUTCDate() };
   }), [groupedShowtimes]);
 
   const preferred = useMemo(() => {
-    const showtime = showtimes.find((item) => item.MaSuatChieu === preferredShowtimeId);
+    const showtime = future.find((item) => item.MaSuatChieu === preferredShowtimeId);
     if (!showtime) return null;
     const dateId = toDateId(showtime.NgayChieu);
     const slotIndex = (groupedShowtimes[dateId] || []).findIndex((item) => item.MaSuatChieu === preferredShowtimeId);
     return { dateId, slotIndex: Math.max(0, slotIndex) };
-  }, [groupedShowtimes, preferredShowtimeId, showtimes]);
+  }, [groupedShowtimes, preferredShowtimeId, future]);
 
   const selectedDateId = groupedShowtimes[selection.dateId]
     ? selection.dateId
@@ -35,14 +42,14 @@ const useMovieShowtimes = (showtimes = [], preferredShowtimeId) => {
     time: showtime.GioChieu,
     showId: showtime.MaSuatChieu,
   })), [groupedShowtimes, selectedDateId]);
-  const selectedSlotIndex = selection.dateId
-    ? Math.min(selection.slotIndex, Math.max(0, availableSlots.length - 1))
-    : (preferred?.slotIndex || 0);
+  const selectedSlotIndex = selection.slotId
+    ? availableSlots.findIndex(slot => slot.showId === selection.slotId)
+    : (selection.dateId ? 0 : preferred?.slotIndex || 0);
 
-  const handleSelectDate = (dateId) => setSelection({ dateId, slotIndex: 0 });
+  const handleSelectDate = (dateId) => setSelection({ dateId, slotId: '' });
   const setSelectedSlotIndex = (slotIndex) => setSelection((current) => ({
     dateId: selectedDateId || current.dateId,
-    slotIndex,
+    slotId: availableSlots[slotIndex]?.showId,
   }));
 
   return {
@@ -52,7 +59,8 @@ const useMovieShowtimes = (showtimes = [], preferredShowtimeId) => {
     selectedSlotIndex,
     setSelectedSlotIndex,
     handleSelectDate,
-    hasShowtimes: showtimes.length > 0,
+    hasShowtimes: future.length > 0,
+    preferredUnavailable: Boolean(preferredShowtimeId && !preferred),
   };
 };
 

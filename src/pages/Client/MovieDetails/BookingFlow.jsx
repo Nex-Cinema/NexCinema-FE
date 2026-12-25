@@ -32,13 +32,15 @@ import { formatShowtimeTime } from '../../../utils/showtimeHelper';
  *  maSuatChieu        – string (from ref, passed directly)
  *  onBackFromSeats    – () => void
  *  onBackFromPayment  – async () => void
- *  onConfirmBooking   – (seats, totalPrice, heldIds, maSuatChieu, expiresAt) => void
+ *  onConfirmBooking   – (seats, totalPrice, heldIds, maSuatChieu) => void
  *  onPaymentSuccess   – (bookingDetail, checkoutRes) => void
  *  onHome             – () => void (from TicketConfirmation)
  */
 const BookingFlow = ({
   stage,
   movie,
+  ticketSelection,
+  openAssistant,
   selectedDateId,
   availableSlots,
   selectedSlotIndex,
@@ -48,6 +50,10 @@ const BookingFlow = ({
   confirmedTotalPrice,
   heldSeatIds,
   timeLeft,
+  syncDeadline,
+  onClearHold,
+  onSetHoldAutoExpirePaused,
+  onExitCheckout,
   shouldReloadSeatMap,
   bookingResult,
   maSuatChieu,
@@ -55,9 +61,7 @@ const BookingFlow = ({
   onBackFromPayment,
   onConfirmBooking,
   onPaymentSuccess,
-  onSyncExpiry,
-  onSetHoldAutoExpirePaused,
-  onClearHold,
+  onCallUpdate,
   onHome,
 }) => {
   if (stage === 'ticket') {
@@ -76,8 +80,8 @@ const BookingFlow = ({
 
   if (stage === 'payment') {
     return (
-      <div className="mx-auto max-w-7xl px-4 pb-12 pt-10 sm:px-6 lg:px-8">
-        <BookingStepper current={3} />
+      <div className="payment-stage mx-auto max-w-7xl px-4 pb-10 pt-3 sm:px-6 sm:pt-9 lg:px-8">
+        <BookingStepper current={3} compact />
         <Payment movie={movie}
         selectedDateId={selectedDateId}
         currentSlot={currentSlot}
@@ -85,13 +89,15 @@ const BookingFlow = ({
         amount={confirmedTotalPrice}
         formatTime={formatShowtimeTime}
         timeLeft={timeLeft}
+        syncDeadline={syncDeadline}
+        onClearHold={onClearHold}
+        onSetHoldAutoExpirePaused={onSetHoldAutoExpirePaused}
+        onExitCheckout={onExitCheckout}
         maSuatChieu={maSuatChieu}
         heldSeatIds={heldSeatIds}
         onBack={onBackFromPayment}
         onPaymentSuccess={onPaymentSuccess}
-        onSyncExpiry={onSyncExpiry}
-        onSetHoldAutoExpirePaused={onSetHoldAutoExpirePaused}
-        onClearHold={onClearHold}
+        onCallUpdate={onCallUpdate}
         />
       </div>
     );
@@ -99,9 +105,11 @@ const BookingFlow = ({
 
   // stage === 'seat'
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col px-4 pb-6 pt-3 sm:px-6">
+    <div className="studio-page cinema-width">
       <BookingStepper current={2} compact />
       <SeatSelection
+        ticketSelection={ticketSelection}
+        openAssistant={openAssistant}
         movie={movie}
         availableSlots={availableSlots}
         selectedSlotIndex={selectedSlotIndex}
