@@ -8,6 +8,8 @@ import {
   REFUND_CUTOFF_MINUTES,
   canRequestBookingRefund,
   getLatestRefundForBooking,
+  isLatePaymentRefundBooking,
+  isPendingBookingClosingSoon,
   isPendingBookingExpired,
   isRefundWindowClosed,
   isResumablePendingBooking,
@@ -47,10 +49,10 @@ const BookingCard = ({
   const canCancel = canRequestBookingRefund(booking, refundReq, showtimeStart, now);
   const refundExpired = isRefundWindowClosed(booking, refundReq, showtimeStart, now);
   const canResumePending = isResumablePendingBooking(booking, now);
+  const pendingClosingSoon = isPendingBookingClosingSoon(booking, now);
   const pendingExpired = isPendingBookingExpired(booking, now);
-  const isLatePaymentRefund =
-    (booking.TrangThai === 'HET_HAN' || booking.TrangThai === 'DA_HUY') &&
-    (refundReq?.TrangThai === 'CHO_XU_LY' || refundReq?.TrangThai === 'DA_HOAN');
+  const isLatePaymentRefund = isLatePaymentRefundBooking(booking, refundReq);
+  const isLateRefundCompleted = isLatePaymentRefund && refundReq?.TrangThai === 'DA_HOAN';
   const isResuming = resumingBookingId === booking.MaPhieuDat;
 
   return (
@@ -115,6 +117,11 @@ const BookingCard = ({
             Vui lòng hoàn tất thanh toán trước {formatDateTime(booking.HetHanLuc)}.
           </p>
         )}
+        {pendingClosingSoon && !isLatePaymentRefund && (
+          <p className="text-[11px] font-medium text-amber-700 mt-1">
+            Thời gian giữ ghế sắp kết thúc, không thể mở lại giao dịch thanh toán mới.
+          </p>
+        )}
         {pendingExpired && !isLatePaymentRefund && (
           <p className="text-[11px] font-medium text-rose-700 mt-1">
             Đơn đặt vé đã hết hạn giữ ghế, không thể tiếp tục thanh toán.
@@ -122,7 +129,9 @@ const BookingCard = ({
         )}
         {isLatePaymentRefund && (
           <p className="text-[11px] font-medium text-amber-700 mt-1">
-            Hệ thống đã ghi nhận thanh toán sau khi hết hạn giữ ghế và tạo yêu cầu hoàn tiền.{' '}
+            {isLateRefundCompleted
+              ? 'Hệ thống đã hoàn tiền cho khoản thanh toán phát sinh sau khi hết hạn giữ ghế. '
+              : 'Hệ thống đã ghi nhận thanh toán sau khi hết hạn giữ ghế và đang xử lý hoàn tiền. '}
             {onViewRefunds && (
               <button
                 type="button"

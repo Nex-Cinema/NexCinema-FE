@@ -9,6 +9,8 @@ import {
   REFUND_CUTOFF_MINUTES,
   canRequestBookingRefund,
   getLatestRefundForBooking,
+  isLatePaymentRefundBooking,
+  isPendingBookingClosingSoon,
   isPendingBookingExpired,
   isRefundWindowClosed,
   isResumablePendingBooking,
@@ -71,10 +73,10 @@ const BookingDetailModal = ({
   const detailCanCancel = canRequestBookingRefund(bookingDetail, detailRefundReq, detailShowtimeStart, now);
   const detailRefundExpired = isRefundWindowClosed(bookingDetail, detailRefundReq, detailShowtimeStart, now);
   const canResumePending = isResumablePendingBooking(bookingDetail, now);
+  const pendingClosingSoon = isPendingBookingClosingSoon(bookingDetail, now);
   const pendingExpired = isPendingBookingExpired(bookingDetail, now);
-  const isLatePaymentRefund =
-    (bookingDetail?.TrangThai === 'HET_HAN' || bookingDetail?.TrangThai === 'DA_HUY') &&
-    (detailRefundReq?.TrangThai === 'CHO_XU_LY' || detailRefundReq?.TrangThai === 'DA_HOAN');
+  const isLatePaymentRefund = isLatePaymentRefundBooking(bookingDetail, detailRefundReq);
+  const isLateRefundCompleted = isLatePaymentRefund && detailRefundReq?.TrangThai === 'DA_HOAN';
   const isResuming = resumingBookingId === bookingDetail?.MaPhieuDat;
 
   const tickets = bookingDetail?.ChiTietDatVes || [];
@@ -231,10 +233,15 @@ const BookingDetailModal = ({
               </aside>
             </div>
 
-            {(detailCanCancel || detailRefundExpired || canResumePending || pendingExpired || isLatePaymentRefund || (isCheckedIn && bookingDetail?.TrangThai === 'DA_THANH_TOAN')) && (
+            {(detailCanCancel || detailRefundExpired || canResumePending || pendingClosingSoon || pendingExpired || isLatePaymentRefund || (isCheckedIn && bookingDetail?.TrangThai === 'DA_THANH_TOAN')) && (
               <footer className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-neutral-200 pt-5">
                 {canResumePending && (
                   <>
+                    {bookingDetail?.HetHanLuc && (
+                      <p className="mr-auto text-xs font-medium text-amber-700">
+                        Hạn giữ ghế: {formatDateTime(bookingDetail.HetHanLuc)}
+                      </p>
+                    )}
                     <button
                       type="button"
                       disabled={isResuming}
@@ -254,6 +261,11 @@ const BookingDetailModal = ({
                     </button>
                   </>
                 )}
+                {!canResumePending && pendingClosingSoon && !isLatePaymentRefund && (
+                  <p className="text-xs font-medium text-amber-700">
+                    Thời gian giữ ghế sắp kết thúc, không thể mở lại giao dịch thanh toán mới.
+                  </p>
+                )}
                 {!canResumePending && pendingExpired && !isLatePaymentRefund && (
                   <p className="text-xs font-medium text-rose-700">
                     Đơn đặt vé đã hết hạn giữ ghế, không thể tiếp tục thanh toán.
@@ -261,7 +273,11 @@ const BookingDetailModal = ({
                 )}
                 {isLatePaymentRefund && (
                   <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-                    <span>Đã ghi nhận thanh toán sau khi hết hạn giữ ghế. Vui lòng theo dõi tiến trình hoàn tiền.</span>
+                    <span>
+                      {isLateRefundCompleted
+                        ? 'Hệ thống đã hoàn tiền cho khoản thanh toán phát sinh sau khi hết hạn giữ ghế.'
+                        : 'Đã ghi nhận thanh toán sau khi hết hạn giữ ghế và đang xử lý hoàn tiền.'}
+                    </span>
                     {onViewRefunds && (
                       <button
                         type="button"

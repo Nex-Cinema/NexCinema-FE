@@ -60,7 +60,7 @@ const ShowtimeModal = ({
             <AlertCircle size={18} strokeWidth={1.7} />
             <div>
               <strong>Suất chiếu đang bị khóa chỉnh sửa</strong>
-              <p>Hiện đang có {activeTickets} vé hợp lệ và {activeHolds} ghế đang được giữ. Không thể thay đổi thông tin hoặc tạm khóa.</p>
+              <p>Hiện đang có {activeTickets} vé/đơn hiệu lực và {activeHolds} ghế đang được giữ (có thể trùng giữa đơn chờ thanh toán và ghế giữ). Không thể thay đổi thông tin hoặc tạm khóa.</p>
             </div>
           </div>
         )}

@@ -31,6 +31,26 @@ export default function Stats() {
         <KPICard title="Lấp đầy ghế · hôm nay" value={data.occupancy + '%'} icon={Theater} color="bg-red-500" />
         <KPICard title="Yêu cầu hoàn tiền chờ xử lý" value={data.pendingRefunds} icon={ReceiptText} color="bg-amber-500" />
       </div>
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-neutral-200 bg-white px-4 py-3">
+          <p className="text-xs font-medium text-neutral-500">Tổng tiền đã thu</p>
+          <p className="mt-1 text-base font-bold text-neutral-900">
+            {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(data.collectedRevenue ?? data.revenue)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 px-4 py-3">
+          <p className="text-xs font-medium text-emerald-700">Đã hoàn tiền</p>
+          <p className="mt-1 text-base font-bold text-emerald-800">
+            {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(data.refundedAmount ?? 0)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3">
+          <p className="text-xs font-medium text-amber-700">Đang chờ hoàn</p>
+          <p className="mt-1 text-base font-bold text-amber-800">
+            {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(data.pendingRefundAmount ?? 0)}
+          </p>
+        </div>
+      </div>
       <section className="admin-dashboard-panel">
         <div className="admin-panel-heading"><div><h2>Lịch chiếu hôm nay</h2><p>Ghế đã đặt / tổng ghế. Doanh thu toàn kỳ tính theo giờ Việt Nam (UTC+7), loại trừ giao dịch đã hoàn và khoản thanh toán trùng chờ hoàn.</p></div><Link to="/admin/showtimes">Quản lý suất chiếu</Link></div>
         {data.showtimes.length === 0 ? <AdminEmptyState title="Hôm nay chưa có suất chiếu" /> : <div className="admin-showtime-list">

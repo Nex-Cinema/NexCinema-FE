@@ -55,9 +55,13 @@ const redirectToLoginOnce = () => {
   }
 };
 
-const isRefreshRequest = (config) => {
+const isAuthBypassRequest = (config) => {
   const url = String(config?.url || "");
-  return url.includes("/auth/refresh-token");
+  return (
+    url.includes("/auth/refresh-token") ||
+    url.includes("/auth/login") ||
+    url.includes("/auth/register")
+  );
 };
 
 axiosClient.interceptors.response.use(
@@ -72,15 +76,17 @@ axiosClient.interceptors.response.use(
     return Promise.reject(new Error(message || "Có lỗi xảy ra"));
   },
   async (error) => {
-    const originalRequest = error.config || {};
+    const originalRequest = error.config;
 
-    // Check if error status is 401 and it hasn't been retried yet (never recurse on refresh endpoint itself)
+    // Check if error status is 401 and it hasn't been retried yet (skip auth endpoints)
     if (
+      originalRequest &&
       error.response?.status === 401 &&
       !originalRequest._retry &&
-      !isRefreshRequest(originalRequest)
+      !isAuthBypassRequest(originalRequest)
     ) {
       if (isRefreshing) {
+        originalRequest._retry = true;
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         })
@@ -123,6 +129,9 @@ axiosClient.interceptors.response.use(
         const newAccessToken = response?.data?.data?.accessToken;
         if (!newAccessToken) {
           throw new Error("Không nhận được access token mới.");
+        }
+        if (typeof localStorage === "undefined" || !localStorage.getItem("refreshToken")) {
+          throw new Error("Phiên đăng nhập đã kết thúc.");
         }
 
         localStorage.setItem("accessToken", newAccessToken);

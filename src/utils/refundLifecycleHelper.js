@@ -36,6 +36,31 @@ export const isPendingBookingExpired = (booking, now = new Date()) => {
 };
 
 /**
+ * Xác định đơn CHO_THANH_TOAN sắp hết hạn (< MIN_PAYMENT_TTL_SECONDS) nên không thể mở lại thanh toán.
+ */
+export const isPendingBookingClosingSoon = (booking, now = new Date()) => {
+  if (!booking || booking.TrangThai !== 'CHO_THANH_TOAN') return false;
+  const expiresMs = toTimeMs(booking.HetHanLuc);
+  const nowMs = toTimeMs(now);
+  if (expiresMs <= 0) return false;
+  const remainingSec = (expiresMs - nowMs) / 1000;
+  return remainingSec > 0 && remainingSec < MIN_PAYMENT_TTL_SECONDS;
+};
+
+/**
+ * Xác định trường hợp hoàn tiền tự động do thanh toán phát sinh sau khi hết hạn giữ ghế (không áp dụng cho khách tự hủy DA_HUY + DA_HOAN thông thường).
+ */
+export const isLatePaymentRefundBooking = (booking, refundReq) => {
+  if (!booking || !refundReq) return false;
+  if (refundReq.TrangThai !== 'CHO_XU_LY' && refundReq.TrangThai !== 'DA_HOAN') return false;
+  if (booking.TrangThai === 'HET_HAN') return true;
+  if (booking.TrangThai === 'DA_HUY') {
+    return /quá hạn giữ ghế|hết hạn\/bị hủy/i.test(String(refundReq.LyDo || ''));
+  }
+  return false;
+};
+
+/**
  * Xác định phiếu đặt vé có thuộc tab "Vé sắp xem" hay không.
  * Giữ vé sắp chiếu đang chờ duyệt hoàn tiền (CHO_HOAN_TIEN) hoặc đơn chờ còn hạn (CHO_THANH_TOAN) ở tab này để khách dễ theo dõi.
  */

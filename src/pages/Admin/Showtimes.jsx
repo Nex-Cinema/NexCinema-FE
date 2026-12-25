@@ -119,9 +119,10 @@ const Showtimes = () => {
   };
 
   const handleDelete = (st) => {
-    const activeCount = (st.SoVeHieuLuc || 0) + (st.SoGheDangGiu || 0);
-    if (activeCount > 0 || st.DaDat > 0) {
-      showWarning(`Không thể xóa suất chiếu đang có ${activeCount || st.DaDat} vé đặt hoặc ghế đang được giữ!`);
+    const hasActive = (st.SoVeHieuLuc || 0) > 0 || (st.SoGheDangGiu || 0) > 0 || (st.DaDat || 0) > 0;
+    if (hasActive) {
+      const seatCount = st.DaDat || Math.max(st.SoVeHieuLuc || 0, st.SoGheDangGiu || 0);
+      showWarning(`Không thể xóa suất chiếu đang có ${seatCount} ghế đã đặt hoặc đang được giữ!`);
       return;
     }
     if (st.CoLichSuDatVe) {

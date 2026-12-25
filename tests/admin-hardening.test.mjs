@@ -183,3 +183,70 @@ test('CheckInSuccessBanner displays movie, room, showtime, seats, and guest coun
   assert.match(html, /A1, E1–E2/);
   assert.match(html, /3 người/);
 });
+
+test('showtimeService does not double-count pending checkouts in DaDat and dashboardService maps breakdown (NC-02, NC-04)', async () => {
+  const showtimeService = (await server.ssrLoadModule('/src/services/admin/showtimeService.js')).default;
+  const dashboardService = await server.ssrLoadModule('/src/services/admin/dashboardService.js');
+  const prevAdapter = axiosClient.defaults.adapter;
+
+  axiosClient.defaults.adapter = async (config) => {
+    if (config.url === '/admin/suat-chieu') {
+      return {
+        config,
+        status: 200,
+        headers: {},
+        data: {
+          success: true,
+          data: [
+            {
+              MaSuatChieu: 'sc-pending',
+              MaPhim: 'm1',
+              MaPhong: 'r1',
+              MaLoaiNgay: 'd1',
+              NgayChieu: '2026-12-26T00:00:00.000Z',
+              GioChieu: '1970-01-01T19:00:00.000Z',
+              GiaVeGoc: 85000,
+              KhaDung: true,
+              SoVeHieuLuc: 1,
+              SoGheDangGiu: 1,
+              CoLichSuDatVe: true,
+            },
+          ],
+        },
+      };
+    }
+    if (config.url === '/admin/suat-chieu/sc-pending/ghe') {
+      return {
+        config,
+        status: 200,
+        headers: {},
+        data: {
+          success: true,
+          data: [
+            { MaGheSuatChieu: 'g1', TrangThai: 'DANG_GIU' },
+            { MaGheSuatChieu: 'g2', TrangThai: 'TRONG' },
+          ],
+        },
+      };
+    }
+    throw new Error(`Unexpected URL: ${config.url}`);
+  };
+
+  try {
+    const list = await showtimeService.getShowtimes();
+    assert.equal(list[0].DaDat, 1);
+    assert.equal(list[0].SoVeHieuLuc, 1);
+    assert.equal(list[0].SoGheDangGiu, 1);
+
+    const mapped = dashboardService.mapDashboard(
+      { TongDoanhThu: 100000, TongTienDaThu: 250000, TongTienDaHoan: 100000, TongTienChoHoan: 50000 },
+      [],
+      { pagination: { total: 1 } },
+    );
+    assert.equal(mapped.collectedRevenue, 250000);
+    assert.equal(mapped.refundedAmount, 100000);
+    assert.equal(mapped.pendingRefundAmount, 50000);
+  } finally {
+    axiosClient.defaults.adapter = prevAdapter;
+  }
+});

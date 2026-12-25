@@ -228,4 +228,82 @@ test('BookingCard renders resume/cancel actions and expired/late-payment notices
   assert.doesNotMatch(lateRefundHtml, /Tiếp tục thanh toán/);
   assert.match(lateRefundHtml, /sau khi hết hạn giữ ghế/i);
   assert.match(lateRefundHtml, /Xem yêu cầu hoàn tiền/);
+
+  const normalRefundHtml = renderToStaticMarkup(createElement(BookingCard, {
+    booking: { ...baseBooking, TrangThai: 'DA_HUY' },
+    now,
+    refundRequests: [
+      {
+        MaHoanTien: 'rf-normal',
+        TrangThai: 'DA_HOAN',
+        LyDo: 'Khách bận việc đột xuất',
+        NgayTao: '2026-12-25T09:55:00.000Z',
+        PhieuDatVe: { MaPhieuDat: 'bk-1' },
+      },
+    ],
+    activeTab: 'past',
+    onViewDetail() {},
+  }));
+  assert.doesNotMatch(normalRefundHtml, /sau khi hết hạn giữ ghế/i);
+
+  const completedLateHtml = renderToStaticMarkup(createElement(BookingCard, {
+    booking: { ...baseBooking, TrangThai: 'HET_HAN' },
+    now,
+    refundRequests: [
+      {
+        MaHoanTien: 'rf-late-done',
+        TrangThai: 'DA_HOAN',
+        NgayTao: '2026-12-25T09:55:00.000Z',
+        PhieuDatVe: { MaPhieuDat: 'bk-1' },
+      },
+    ],
+    activeTab: 'past',
+    onViewDetail() {},
+    onViewRefunds() {},
+  }));
+  assert.match(completedLateHtml, /đã hoàn tiền cho khoản thanh toán phát sinh sau khi hết hạn giữ ghế/i);
+});
+
+test('axiosClient skips refresh on /auth/login and marks queued 401 requests with _retry (NC-10)', async () => {
+  const prevClientAdapter = axiosClient.defaults.adapter;
+  const prevGlobalAdapter = axios.defaults.adapter;
+  let refreshCalls = 0;
+
+  axiosClient.defaults.adapter = async (config) => {
+    const err = new Error('Unauthorized');
+    err.config = config;
+    err.response = { status: 401, data: { message: 'Invalid credentials' } };
+    throw err;
+  };
+  axios.defaults.adapter = async (config) => {
+    if (String(config.url || '').includes('/auth/refresh-token')) {
+      refreshCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return {
+        config,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        data: { success: true, data: { accessToken: 'still-invalid-token' } },
+      };
+    }
+    throw new Error(`Unexpected axios call: ${config.url}`);
+  };
+
+  try {
+    globalThis.localStorage.setItem('refreshToken', 'stale-refresh');
+    await assert.rejects(() => axiosClient.post('/auth/login', { TenDangNhap: 'a', MatKhau: 'b' }));
+    assert.equal(refreshCalls, 0);
+
+    const results = await Promise.allSettled([
+      axiosClient.get('/protected-a'),
+      axiosClient.get('/protected-b'),
+    ]);
+    assert.equal(results[0].status, 'rejected');
+    assert.equal(results[1].status, 'rejected');
+    assert.equal(refreshCalls, 1);
+  } finally {
+    axiosClient.defaults.adapter = prevClientAdapter;
+    axios.defaults.adapter = prevGlobalAdapter;
+  }
 });

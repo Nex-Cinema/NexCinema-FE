@@ -45,7 +45,7 @@ const showtimeService = {
         SoVeHieuLuc: activeTickets,
         SoGheDangGiu: activeHolds,
         CoLichSuDatVe: hasHistory,
-        DaDat: activeTickets + activeHolds,
+        DaDat: bookedCount + heldCount,
       };
     }));
 
