@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Calendar, Eye, EyeOff, Lock, Mail, Phone, User } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import axiosClient from '../../api/axiosClient';
 
@@ -15,6 +15,7 @@ const Field = ({ label, icon: Icon, children }) => (
 
 const Register = () => {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({ name: '', dob: '', gender: '', phone: '', username: '', email: '', password: '', confirmPassword: '' });
@@ -44,10 +45,10 @@ const Register = () => {
         localStorage.setItem('userCode', taiKhoan.TenDangNhap);
         localStorage.setItem('userInfo', JSON.stringify(taiKhoan));
         toast.success('Đăng ký và đăng nhập thành công!');
-        navigate('/');
+        navigate(state?.from || '/', { replace: true, state: { ticketSelection: state?.ticketSelection } });
       } else {
         toast.success('Đăng ký thành công! Vui lòng đăng nhập.');
-        navigate('/login');
+        navigate('/login', { replace: true, state });
       }
     } catch (error) {
       toast.error(error.response?.data?.message || error.message || 'Đăng ký thất bại.');
@@ -77,7 +78,7 @@ const Register = () => {
         <button type="submit" disabled={isLoading} className="client-primary-button mt-5 h-11 w-full">{isLoading ? 'Đang xử lý...' : 'Đăng ký ngay'}<ArrowRight size={18} /></button>
       </form>
 
-      <footer className="shrink-0 border-t border-neutral-100 px-6 py-4 text-center text-sm text-neutral-500">Đã có tài khoản? <Link to="/login" className="font-semibold text-(--client-primary) hover:underline">Đăng nhập</Link></footer>
+      <footer className="shrink-0 border-t border-neutral-100 px-6 py-4 text-center text-sm text-neutral-500">Đã có tài khoản? <Link to="/login" state={state} className="font-semibold text-(--client-primary) hover:underline">Đăng nhập</Link></footer>
     </section>
   );
 };

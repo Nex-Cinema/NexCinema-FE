@@ -2,6 +2,7 @@
 @import "tailwindcss";
 @import "./styles/admin.css";
 @import "./styles/cinema.css";
+@import "./styles/program.css";
 @import "./styles/concierge.css";
 @import "./styles/call.css";
 @import "./styles/callBooking.css";
