@@ -1,0 +1,149 @@
+/* A surface can change size and position without reflowing its contents on
+   every frame. Only the named layers participate in the transition. */
+:root {
+  --nex-enter: cubic-bezier(.2,.78,.2,1);
+  --nex-travel: cubic-bezier(.35,0,.12,1);
+  --nex-leave: cubic-bezier(.45,0,.75,.4);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-nex-motion] { view-transition-name: none; }
+  :root[data-nex-motion]::view-transition { pointer-events: none; }
+  :root[data-nex-motion]::view-transition-group(*) {
+    animation-duration: 300ms;
+    animation-timing-function: var(--nex-travel);
+  }
+  :root[data-nex-motion] .concierge:not(.in-call) { view-transition-name: nex-conversation; }
+  :root[data-nex-motion] .concierge.in-call { view-transition-name: nex-call; }
+  :root:is([data-nex-motion="expand"],[data-nex-motion="minimize"])
+    :is(.call-visual,.mini-resume) .nex-orbit { view-transition-name: nex-avatar; }
+  :root::view-transition-group(nex-avatar) { z-index: 4; }
+  :root:is([data-nex-motion="expand"],[data-nex-motion="minimize"]) .call-contact { view-transition-name: nex-contact; }
+  :root::view-transition-group(nex-contact) { z-index: 3; }
+  :root::view-transition-new(nex-contact) { animation: status-in 130ms 160ms var(--nex-enter) both; }
+  :root::view-transition-old(nex-contact) { animation: shade-in 80ms ease reverse both; }
+  /* Scale only the high-resolution ring, avoiding two overlapping sets of rays. */
+  :root::view-transition-old(nex-avatar), :root::view-transition-new(nex-avatar) { animation: none; }
+  :root[data-nex-motion="expand"]::view-transition-old(nex-avatar),
+  :root[data-nex-motion="minimize"]::view-transition-new(nex-avatar) { opacity: 0; }
+  :root::view-transition-old(nex-conversation) { animation: chat-out 205ms ease both; }
+  :root::view-transition-new(nex-conversation) { animation: chat-in 285ms var(--nex-enter) both; }
+  :root::view-transition-old(nex-call) { animation: call-out 275ms var(--nex-travel) both; }
+  :root::view-transition-new(nex-call) { animation: call-in 310ms var(--nex-enter) both; }
+  :root::view-transition-group(nex-call) { z-index: 2; }
+  :root:is([data-nex-motion="dial"],[data-nex-motion="expand"])::view-transition-old(nex-conversation) {
+    animation-duration: 285ms;
+  }
+  :root[data-nex-motion="dismiss"]::view-transition-old(nex-conversation),
+  :root[data-nex-motion="dismiss"]::view-transition-old(nex-call) {
+    animation: panel-out 175ms ease both;
+  }
+
+  /* Leave the live call underneath a device sheet. */
+  :root[data-nex-motion="mic-close"] .nex-dialog.concierge { view-transition-name: none; }
+  :root[data-nex-motion="mic-close"] .mic-picker { view-transition-name: nex-mic; }
+  :root[data-nex-motion="mic-close"]::view-transition-group(nex-mic) { animation-duration: 190ms; }
+  :root::view-transition-old(nex-mic) { animation: panel-out 165ms ease both; }
+
+  .nex-dialog.concierge[open],.nex-dialog.mic-picker[open] { animation: panel-in 260ms var(--nex-enter); }
+  .nex-dialog[open]::backdrop { animation: shade-in 200ms ease; }
+  .assistant-loading { animation: shade-in 160ms 120ms both; }
+  .call-screen :is(.call-device,.call-head > button,.call-actions button) {
+    transition: opacity 200ms, color 160ms, background-color 160ms, transform 160ms var(--nex-enter);
+  }
+  .call-actions button span { transition: background-color 180ms, color 180ms, transform 180ms var(--nex-enter); }
+  .call-actions button:enabled:active span { transform: scale(.93); }
+  .call-status > span { display: inline-block; animation: status-in 185ms var(--nex-enter); }
+  .call-caption,.call-ticket { animation: detail-in 240ms var(--nex-enter); transition: translate 225ms var(--nex-enter); }
+  .call-duration svg,.call-head button svg,.call-actions button:not(.call-end) svg {
+    animation: glyph-in 195ms var(--nex-enter); transition: color 200ms;
+  }
+  .call-device span,.mic-preview [role=status] { animation: status-in 190ms var(--nex-enter); }
+  .nex-orbit .nex-avatar { transition: filter 220ms; }
+  .nex-orbit::before { transition: opacity 105ms linear; }
+
+  /* The thin arc tracks a pending request. Audio rays only show measured sound. */
+  .call-screen:is([data-stage=starting],[data-stage=thinking],[data-stage=transcribing],[data-stage=searching],[data-stage=reconnecting]) .call-visual .nex-orbit::after {
+    border-top-color: var(--screen-paper); border-right-color: var(--screen-highlight);
+    animation: pending-arc 1.25s linear infinite;
+  }
+  @media (max-width: 760px) {
+    .nex-dialog.mic-picker[open] { animation: sheet-in 285ms var(--nex-enter); }
+    :root::view-transition-old(nex-mic) { animation: sheet-out 195ms var(--nex-leave) both; }
+  }
+  @supports not (view-transition-name: none) {
+    .call-screen,.concierge-body { animation: panel-in 220ms var(--nex-enter); }
+  }
+}
+@keyframes shade-in { from { opacity: 0; } }
+@keyframes panel-in { from { transform: translateY(18px) scale(.982); opacity: 0; } }
+@keyframes panel-out { to { transform: translateY(16px) scale(.982); opacity: 0; } }
+@keyframes chat-out { 62% { opacity: 1; } to { transform: scale(.96); opacity: 0; } }
+@keyframes chat-in { from { transform: scale(.965); opacity: .85; } }
+@keyframes call-in {
+  from { clip-path: inset(92% 6% 4% round 28px); transform: translateY(2%) scale(.96); opacity: .4; }
+  28% { opacity: 1; }
+  to { clip-path: inset(0 round 0); transform: none; }
+}
+@keyframes call-out {
+  from { clip-path: inset(0 round 0); transform: none; }
+  65% { opacity: 1; }
+  to { clip-path: inset(92% 6% 4% round 28px); transform: translateY(2%) scale(.96); opacity: 0; }
+}
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes sheet-out { to { transform: translateY(100%); } }
+@keyframes status-in { from { transform: translateY(4px); opacity: 0; } }
+@keyframes detail-in { from { transform: translateY(8px) scale(.982); opacity: 0; } }
+@keyframes glyph-in { from { transform: scale(.85); opacity: .3; } }
+@keyframes pending-arc { to { transform: rotate(1turn); } }
+
+/* Keep the last still visible until the replacement has loaded. */
+.marquee-previous { z-index: -3; }
+.marquee-previous + img.marquee-art:not([data-ready]) { opacity: 0; }
+.proposals[aria-busy=true] { opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  .marquee { --slide-offset: 14px; }
+  .marquee[data-direction=previous] { --slide-offset: -14px; }
+  .marquee-art[data-ready] { animation: still-in 450ms var(--nex-enter) both; }
+  .marquee[data-direction] .marquee-content :is(h1,.marquee-meta,p) {
+    animation: copy-in 280ms var(--nex-enter) backwards;
+  }
+  .marquee[data-direction] .marquee-meta { animation-delay: 28ms; }
+  .marquee[data-direction] .marquee-content p { animation-delay: 45ms; }
+
+  .ticket-dock-mode::before { transition: transform 230ms var(--nex-travel); }
+  .dock-fields > * {
+    transition: grid-template-rows 260ms var(--nex-travel), opacity 165ms 100ms ease, translate 220ms 55ms var(--nex-enter);
+  }
+  .dock-fields > [inert] {
+    transition: grid-template-rows 260ms var(--nex-travel), opacity 100ms ease, translate 150ms ease, visibility 0s 130ms;
+  }
+  .manual-fields[inert] { translate: 7px 0; }
+  .ask-ticket[inert] { translate: -7px 0; }
+  .lineup-heading button[aria-pressed=true]::after { animation: rule-in 230ms var(--nex-enter); transform-origin: left; }
+  .lineup-films .catalog-film,.schedule-list article,.nav-mobile,.comparison-list button {
+    animation: item-in 235ms var(--nex-enter) backwards;
+  }
+  :is(.lineup-films,.comparison-list) > :nth-child(2) { animation-delay: 25ms; }
+  :is(.lineup-films,.comparison-list) > :nth-child(3) { animation-delay: 50ms; }
+  .lineup-films .catalog-film:nth-child(n+4) { animation-delay: 75ms; }
+
+  .conversation-log .message:last-of-type,.ticket-paper,.proposals.screening-comparison,.voice-error,.mic-choice {
+    animation: item-in 220ms var(--nex-enter);
+  }
+  .proposals { transition: opacity 160ms; }
+  .proposals[aria-busy=true] { transition-delay: 100ms; }
+  .plan-loading { animation: shade-in 140ms 110ms backwards; }
+  .client-cinema .client-page-state:has(.client-loader) { animation: shade-in 130ms 110ms backwards; }
+  .cinema-main > :is(.detail-page,.studio-page,.explore-films,.payment-stage) {
+    animation: item-in 260ms var(--nex-enter);
+  }
+  .menu-shade { animation: shade-in 175ms ease; }
+}
+@keyframes still-in {
+  from { opacity: 0; transform: scale(1.035) translateX(var(--slide-offset)); }
+  72% { opacity: 1; }
+  to { transform: none; }
+}
+@keyframes copy-in { from { transform: translateX(var(--slide-offset)); opacity: 0; } }
+@keyframes rule-in { from { transform: scaleX(.2); opacity: .4; } }
+@keyframes item-in { from { transform: translateY(7px); opacity: 0; } }

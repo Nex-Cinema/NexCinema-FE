@@ -1,6 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap');
+@import "./styles/fonts.css";
 @import "tailwindcss";
 @import "./styles/admin.css";
+@import "./styles/cinema.css";
+@import "./styles/motion.css";
 
 @layer base {
   :root {
