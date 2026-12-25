@@ -12,6 +12,7 @@ import {
   isLatePaymentRefundBooking,
   isPendingBookingClosingSoon,
   isPendingBookingExpired,
+  isPendingShowtimeStarted,
   isRefundWindowClosed,
   isResumablePendingBooking,
 } from '../../../utils/refundLifecycleHelper';
@@ -49,9 +50,10 @@ const BookingCard = ({
 
   const canCancel = canRequestBookingRefund(booking, refundReq, showtimeStart, now);
   const refundExpired = isRefundWindowClosed(booking, refundReq, showtimeStart, now);
-  const canResumePending = isResumablePendingBooking(booking, now);
+  const canResumePending = isResumablePendingBooking(booking, now, showtimeStart);
   const canCancelPending = canCancelPendingBooking(booking, now, showtimeStart);
-  const pendingClosingSoon = isPendingBookingClosingSoon(booking, now);
+  const pendingShowtimeStarted = isPendingShowtimeStarted(booking, showtimeStart, now);
+  const pendingClosingSoon = isPendingBookingClosingSoon(booking, now, showtimeStart);
   const pendingExpired = isPendingBookingExpired(booking, now);
   const isLatePaymentRefund = isLatePaymentRefundBooking(booking, refundReq);
   const isLateRefundCompleted = isLatePaymentRefund && refundReq?.TrangThai === 'DA_HOAN';
@@ -119,12 +121,17 @@ const BookingCard = ({
             Vui lòng hoàn tất thanh toán trước {formatDateTime(booking.HetHanLuc)}.
           </p>
         )}
+        {pendingShowtimeStarted && !isLatePaymentRefund && (
+          <p className="text-[11px] font-medium text-rose-700 mt-1">
+            Suất chiếu đã bắt đầu, không thể tiếp tục thanh toán.
+          </p>
+        )}
         {pendingClosingSoon && !isLatePaymentRefund && (
           <p className="text-[11px] font-medium text-amber-700 mt-1">
             Thời gian giữ ghế sắp kết thúc, không thể mở lại giao dịch thanh toán mới.
           </p>
         )}
-        {pendingExpired && !isLatePaymentRefund && (
+        {pendingExpired && !pendingShowtimeStarted && !isLatePaymentRefund && (
           <p className="text-[11px] font-medium text-rose-700 mt-1">
             Đơn đặt vé đã hết hạn giữ ghế, không thể tiếp tục thanh toán.
           </p>

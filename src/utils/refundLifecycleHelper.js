@@ -13,14 +13,30 @@ const toTimeMs = (value) => {
 };
 
 /**
- * Xác định đơn CHO_THANH_TOAN còn đủ thời gian giữ ghế để tiếp tục thanh toán hay không.
+ * Xác định đơn CHO_THANH_TOAN còn đủ thời gian giữ ghế VÀ suất chiếu chưa bắt đầu/chưa bị khóa để tiếp tục thanh toán hay không.
  */
-export const isResumablePendingBooking = (booking, now = new Date()) => {
+export const isResumablePendingBooking = (booking, now = new Date(), showtimeStart = null) => {
   if (!booking || booking.TrangThai !== 'CHO_THANH_TOAN') return false;
-  const expiresMs = toTimeMs(booking.HetHanLuc);
+  if (booking.Phim?.KhaDung === false) return false;
+  if (booking.ChiTietDatVes?.[0]?.SuatChieu?.KhaDung === false) return false;
   const nowMs = toTimeMs(now);
+  if (showtimeStart) {
+    const startMs = toTimeMs(showtimeStart);
+    if (startMs > 0 && startMs <= nowMs) return false;
+  }
+  const expiresMs = toTimeMs(booking.HetHanLuc);
   if (expiresMs <= 0) return false;
   return (expiresMs - nowMs) / 1000 >= MIN_PAYMENT_TTL_SECONDS;
+};
+
+/**
+ * Xác định đơn CHO_THANH_TOAN có suất chiếu đã bắt đầu (không còn được phép tiếp tục thanh toán).
+ */
+export const isPendingShowtimeStarted = (booking, showtimeStart, now = new Date()) => {
+  if (!booking || booking.TrangThai !== 'CHO_THANH_TOAN') return false;
+  const startMs = toTimeMs(showtimeStart);
+  const nowMs = toTimeMs(now);
+  return startMs > 0 && startMs <= nowMs;
 };
 
 /**
@@ -38,10 +54,14 @@ export const isPendingBookingExpired = (booking, now = new Date()) => {
 /**
  * Xác định đơn CHO_THANH_TOAN sắp hết hạn (< MIN_PAYMENT_TTL_SECONDS) nên không thể mở lại thanh toán.
  */
-export const isPendingBookingClosingSoon = (booking, now = new Date()) => {
+export const isPendingBookingClosingSoon = (booking, now = new Date(), showtimeStart = null) => {
   if (!booking || booking.TrangThai !== 'CHO_THANH_TOAN') return false;
-  const expiresMs = toTimeMs(booking.HetHanLuc);
   const nowMs = toTimeMs(now);
+  if (showtimeStart) {
+    const startMs = toTimeMs(showtimeStart);
+    if (startMs > 0 && startMs <= nowMs) return false;
+  }
+  const expiresMs = toTimeMs(booking.HetHanLuc);
   if (expiresMs <= 0) return false;
   const remainingSec = (expiresMs - nowMs) / 1000;
   return remainingSec > 0 && remainingSec < MIN_PAYMENT_TTL_SECONDS;

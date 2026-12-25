@@ -321,6 +321,68 @@ test('BookingCard renders resume/cancel actions and expired/late-payment notices
   }));
   assert.doesNotMatch(closingSoonModalHtml, /Tiếp tục thanh toán/);
   assert.match(closingSoonModalHtml, /Hủy đơn chờ/);
+
+  // REV-07: started showtime must hide BOTH actions even when HetHanLuc is still valid
+  const startedPendingBooking = {
+    ...baseBooking,
+    TrangThai: 'CHO_THANH_TOAN',
+    HetHanLuc: '2026-12-25T10:08:00.000Z',
+    Phim: {
+      ...baseBooking.Phim,
+      NgayChieu: '2026-12-25T00:00:00.000Z',
+      GioChieu: '1970-01-01T16:50:00.000Z', // 16:50 VN = 09:50Z (started 10 min ago)
+    },
+  };
+  const startedShowtime = new Date('2026-12-25T09:50:00.000Z');
+  assert.equal(refundHelper.isResumablePendingBooking(startedPendingBooking, now, startedShowtime), false);
+  assert.equal(refundHelper.isPendingShowtimeStarted(startedPendingBooking, startedShowtime, now), true);
+
+  const startedCardHtml = renderToStaticMarkup(createElement(BookingCard, {
+    booking: startedPendingBooking,
+    now,
+    refundRequests: [],
+    activeTab: 'past',
+    onViewDetail() {},
+    onResumePayment() {},
+    onCancelPendingBooking() {},
+  }));
+  assert.doesNotMatch(startedCardHtml, /Tiếp tục thanh toán/);
+  assert.doesNotMatch(startedCardHtml, /Hủy đơn chờ/);
+  assert.match(startedCardHtml, /Suất chiếu đã bắt đầu, không thể tiếp tục thanh toán/i);
+
+  const startedModalHtml = renderToStaticMarkup(createElement(BookingDetailModal, {
+    isOpen: true,
+    detailLoading: false,
+    bookingDetail: {
+      ...startedPendingBooking,
+      NgayTao: '2026-12-25T09:58:00.000Z',
+      ChiTietDatVes: [
+        {
+          MaChiTietDat: 'ct-started',
+          GiaVe: 85000,
+          Ghe: { TenGhe: 'A1', SucChua: 1 },
+          SuatChieu: {
+            NgayChieu: '2026-12-25T00:00:00.000Z',
+            GioChieu: '1970-01-01T16:50:00.000Z',
+            Phim: { TenPhim: 'Dune' },
+            PhongChieu: { TenPhong: 'Phòng 01' },
+          },
+        },
+      ],
+      GiaoDichs: [],
+    },
+    refundRequests: [],
+    copiedTicketId: '',
+    now,
+    onClose() {},
+    onCopyTicketId() {},
+    onCancelBooking() {},
+    onResumePayment() {},
+    onCancelPendingBooking() {},
+  }));
+  assert.doesNotMatch(startedModalHtml, /Tiếp tục thanh toán/);
+  assert.doesNotMatch(startedModalHtml, /Hủy đơn chờ/);
+  assert.match(startedModalHtml, /Suất chiếu đã bắt đầu, không thể tiếp tục thanh toán/i);
 });
 
 test('axiosClient skips refresh on /auth/login and marks queued 401 requests with _retry (NC-10)', async () => {

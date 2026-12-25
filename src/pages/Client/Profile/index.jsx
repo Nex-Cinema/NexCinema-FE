@@ -224,8 +224,15 @@ const Profile = () => {
 
   const handleResumePayment = async (booking) => {
     if (!booking?.MaPhieuDat || resumingBookingId) return;
-    if (!isResumablePendingBooking(booking, new Date())) {
-      toast.error('Đơn đặt vé đã hết hạn giữ ghế, không thể tiếp tục thanh toán.');
+    const nowCheck = new Date();
+    const showtimeStart = getShowtimeStartFromBooking(booking);
+    if (!isResumablePendingBooking(booking, nowCheck, showtimeStart)) {
+      const started = showtimeStart && showtimeStart.getTime() <= nowCheck.getTime();
+      toast.error(
+        started
+          ? 'Suất chiếu đã bắt đầu, không thể tiếp tục thanh toán.'
+          : 'Đơn đặt vé đã hết hạn giữ ghế, không thể tiếp tục thanh toán.',
+      );
       await fetchBookingsAndRefunds(false);
       return;
     }

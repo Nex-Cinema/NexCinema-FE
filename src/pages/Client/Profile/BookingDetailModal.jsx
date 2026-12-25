@@ -13,6 +13,7 @@ import {
   isLatePaymentRefundBooking,
   isPendingBookingClosingSoon,
   isPendingBookingExpired,
+  isPendingShowtimeStarted,
   isRefundWindowClosed,
   isResumablePendingBooking,
 } from '../../../utils/refundLifecycleHelper';
@@ -74,9 +75,10 @@ const BookingDetailModal = ({
   // Sau khi check-in, quá hạn 60 phút, hoặc đang có yêu cầu hoàn tiền mở/đã duyệt thì không cho gửi yêu cầu mới.
   const detailCanCancel = canRequestBookingRefund(bookingDetail, detailRefundReq, detailShowtimeStart, now);
   const detailRefundExpired = isRefundWindowClosed(bookingDetail, detailRefundReq, detailShowtimeStart, now);
-  const canResumePending = isResumablePendingBooking(bookingDetail, now);
+  const canResumePending = isResumablePendingBooking(bookingDetail, now, detailShowtimeStart);
   const canCancelPending = canCancelPendingBooking(bookingDetail, now, detailShowtimeStart);
-  const pendingClosingSoon = isPendingBookingClosingSoon(bookingDetail, now);
+  const pendingShowtimeStarted = isPendingShowtimeStarted(bookingDetail, detailShowtimeStart, now);
+  const pendingClosingSoon = isPendingBookingClosingSoon(bookingDetail, now, detailShowtimeStart);
   const pendingExpired = isPendingBookingExpired(bookingDetail, now);
   const isLatePaymentRefund = isLatePaymentRefundBooking(bookingDetail, detailRefundReq);
   const isLateRefundCompleted = isLatePaymentRefund && detailRefundReq?.TrangThai === 'DA_HOAN';
@@ -236,7 +238,7 @@ const BookingDetailModal = ({
               </aside>
             </div>
 
-            {(detailCanCancel || detailRefundExpired || canResumePending || canCancelPending || pendingClosingSoon || pendingExpired || isLatePaymentRefund || (isCheckedIn && bookingDetail?.TrangThai === 'DA_THANH_TOAN')) && (
+            {(detailCanCancel || detailRefundExpired || canResumePending || canCancelPending || pendingShowtimeStarted || pendingClosingSoon || pendingExpired || isLatePaymentRefund || (isCheckedIn && bookingDetail?.TrangThai === 'DA_THANH_TOAN')) && (
               <footer className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-neutral-200 pt-5">
                 {(canResumePending || canCancelPending) && (
                   <>
@@ -268,12 +270,17 @@ const BookingDetailModal = ({
                     )}
                   </>
                 )}
+                {pendingShowtimeStarted && !isLatePaymentRefund && (
+                  <p className="text-xs font-medium text-rose-700">
+                    Suất chiếu đã bắt đầu, không thể tiếp tục thanh toán.
+                  </p>
+                )}
                 {!canResumePending && pendingClosingSoon && !isLatePaymentRefund && (
                   <p className="text-xs font-medium text-amber-700">
                     Thời gian giữ ghế sắp kết thúc, không thể mở lại giao dịch thanh toán mới.
                   </p>
                 )}
-                {!canResumePending && pendingExpired && !isLatePaymentRefund && (
+                {!canResumePending && pendingExpired && !pendingShowtimeStarted && !isLatePaymentRefund && (
                   <p className="text-xs font-medium text-rose-700">
                     Đơn đặt vé đã hết hạn giữ ghế, không thể tiếp tục thanh toán.
                   </p>
