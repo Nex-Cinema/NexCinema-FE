@@ -1,4 +1,5 @@
 import axiosClient from '../../api/axiosClient';
+import { cinemaDay } from './dashboardService';
 import { fetchAllPages } from './pagination';
 
 const statsService = {
@@ -35,11 +36,11 @@ const statsService = {
       hotMovie = sorted[0].TenPhim;
     }
 
-    // 2. Daily Revenue Chart Data
+    // 2. Daily Revenue Chart Data (Vietnam calendar date, UTC+7)
     const dailyMap = {};
     receipts.forEach(p => {
       if (p.TrangThai === 'DA_THANH_TOAN') {
-        const dateStr = p.NgayTao ? new Date(p.NgayTao).toISOString().substring(0, 10) : '';
+        const dateStr = p.NgayTao ? cinemaDay(new Date(p.NgayTao)) : '';
         if (startDate && dateStr < startDate) return;
         if (endDate && dateStr > endDate) return;
 
@@ -107,6 +108,9 @@ const statsService = {
 
     return {
       totalRevenue,
+      collectedRevenue: Number(revData?.TongTienDaThu ?? totalRevenue),
+      refundedAmount: Number(revData?.TongTienDaHoan ?? 0),
+      pendingRefundAmount: Number(revData?.TongTienChoHoan ?? 0),
       ticketsSold,
       occupancyRate: `${occupancyRate}%`,
       hotMovie,
@@ -123,7 +127,7 @@ const statsService = {
     return {
       success: true,
       format,
-      fileName: `BaoCaoDoanhThu_${new Date().toISOString().substring(0, 10)}_${Math.floor(Math.random() * 1000)}.${format === 'Excel' ? 'xlsx' : 'pdf'}`,
+      fileName: `BaoCaoDoanhThu_${cinemaDay()}_${Math.floor(Math.random() * 1000)}.${format === 'Excel' ? 'xlsx' : 'pdf'}`,
     };
   }
 };

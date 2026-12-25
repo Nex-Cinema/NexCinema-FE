@@ -32,7 +32,7 @@ export default function Stats() {
         <KPICard title="Yêu cầu hoàn tiền chờ xử lý" value={data.pendingRefunds} icon={ReceiptText} color="bg-amber-500" />
       </div>
       <section className="admin-dashboard-panel">
-        <div className="admin-panel-heading"><div><h2>Lịch chiếu hôm nay</h2><p>Ghế đã đặt / tổng ghế. Doanh thu toàn kỳ loại giao dịch đã hoàn và đơn đã hủy.</p></div><Link to="/admin/showtimes">Quản lý suất chiếu</Link></div>
+        <div className="admin-panel-heading"><div><h2>Lịch chiếu hôm nay</h2><p>Ghế đã đặt / tổng ghế. Doanh thu toàn kỳ tính theo giờ Việt Nam (UTC+7), loại trừ giao dịch đã hoàn và khoản thanh toán trùng chờ hoàn.</p></div><Link to="/admin/showtimes">Quản lý suất chiếu</Link></div>
         {data.showtimes.length === 0 ? <AdminEmptyState title="Hôm nay chưa có suất chiếu" /> : <div className="admin-showtime-list">
           {data.showtimes.map(show => <div key={show.MaSuatChieu}>
             <time>{show.GioChieu.slice(11, 16)}</time>

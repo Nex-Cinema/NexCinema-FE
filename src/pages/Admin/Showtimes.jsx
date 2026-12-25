@@ -109,7 +109,6 @@ const Showtimes = () => {
   };
 
   const handleEdit = (st) => {
-    if (st.DaDat > 0) { showWarning(`Không thể sửa vì đã có ${st.DaDat} ghế được đặt!`); return; }
     setEditingShowtime(st);
     setFormData({
       MaPhim: st.MaPhim, MaPhongChieu: st.MaPhongChieu, NgayChieu: st.NgayChieu,
@@ -120,7 +119,15 @@ const Showtimes = () => {
   };
 
   const handleDelete = (st) => {
-    if (st.DaDat > 0) { showWarning(`Không thể xóa vì đã có ${st.DaDat} ghế được đặt!`); return; }
+    const activeCount = (st.SoVeHieuLuc || 0) + (st.SoGheDangGiu || 0);
+    if (activeCount > 0 || st.DaDat > 0) {
+      showWarning(`Không thể xóa suất chiếu đang có ${activeCount || st.DaDat} vé đặt hoặc ghế đang được giữ!`);
+      return;
+    }
+    if (st.CoLichSuDatVe) {
+      showWarning('Suất chiếu đã có lịch sử đặt vé nên không thể xóa; hãy sửa trạng thái sang Tạm khóa!');
+      return;
+    }
     setConfirmState({ isOpen: true, data: st });
   };
 

@@ -21,15 +21,23 @@ const ShowtimeModal = ({
   const selectedMovie = movies.find((movie) => movie.MaPhim === formData.MaPhim);
   const selectedRoom = rooms.find((room) => room.MaPhongChieu === formData.MaPhongChieu);
   const modalDescription = [selectedMovie?.TenPhim, selectedRoom?.TenPhong].filter(Boolean).join(' · ') || 'Thiết lập phim, phòng chiếu và khung giờ.';
+  const activeTickets = Number(editingShowtime?.SoVeHieuLuc || 0);
+  const activeHolds = Number(editingShowtime?.SoGheDangGiu || 0);
+  const hasActiveCommitments = Boolean(editingShowtime && (activeTickets > 0 || activeHolds > 0));
+  const hasHistoryOnly = Boolean(editingShowtime && !hasActiveCommitments && editingShowtime.CoLichSuDatVe);
 
   const footer = (
     <>
-      <span className={`admin-modal-footer-note ${conflict ? 'admin-modal-footer-note--danger' : ''}`}>
-        {conflict ? 'Cần xử lý xung đột lịch trước khi lưu' : 'Giờ kết thúc được tính tự động theo thời lượng phim'}
+      <span className={`admin-modal-footer-note ${conflict || hasActiveCommitments ? 'admin-modal-footer-note--danger' : ''}`}>
+        {hasActiveCommitments
+          ? 'Suất chiếu đang có vé hợp lệ hoặc ghế đang được giữ nên chỉ xem'
+          : conflict
+            ? 'Cần xử lý xung đột lịch trước khi lưu'
+            : 'Giờ kết thúc được tính tự động theo thời lượng phim'}
       </span>
       <div>
         <AdminButton variant="ghost" onClick={onClose} disabled={submitting}>Hủy</AdminButton>
-        <AdminButton type="submit" form={FORM_ID} icon={Save} disabled={Boolean(conflict) || submitting}>
+        <AdminButton type="submit" form={FORM_ID} icon={Save} disabled={Boolean(conflict) || submitting || hasActiveCommitments}>
           {submitting ? 'Đang lưu…' : editingShowtime ? 'Lưu thay đổi' : 'Thêm suất chiếu'}
         </AdminButton>
       </div>
@@ -47,7 +55,25 @@ const ShowtimeModal = ({
       footer={footer}
     >
       <form id={FORM_ID} onSubmit={onSubmit} className="admin-showtime-form">
-        <fieldset disabled={submitting}>
+        {hasActiveCommitments && (
+          <div className="admin-form-alert admin-form-alert--showtime" role="alert">
+            <AlertCircle size={18} strokeWidth={1.7} />
+            <div>
+              <strong>Suất chiếu đang bị khóa chỉnh sửa</strong>
+              <p>Hiện đang có {activeTickets} vé hợp lệ và {activeHolds} ghế đang được giữ. Không thể thay đổi thông tin hoặc tạm khóa.</p>
+            </div>
+          </div>
+        )}
+        {hasHistoryOnly && (
+          <div className="admin-form-alert" role="status">
+            <AlertCircle size={18} strokeWidth={1.7} />
+            <div>
+              <strong>Suất chiếu đã có lịch sử đặt vé (đã hủy/hết hạn)</strong>
+              <p>Bạn vẫn có thể sửa giờ, giá vé hoặc tạm khóa, nhưng không thể đổi phòng chiếu để giữ toàn vẹn dữ liệu lịch sử.</p>
+            </div>
+          </div>
+        )}
+        <fieldset disabled={submitting || hasActiveCommitments}>
           <section className="admin-showtime-form-section">
             <div className="admin-movie-section-heading"><span>01</span><h4>Phim & phòng chiếu</h4><p>Chọn nội dung và không gian chiếu phù hợp.</p></div>
             <div className="admin-form-grid">
@@ -57,8 +83,17 @@ const ShowtimeModal = ({
                   {movies.map((movie) => <option key={movie.MaPhim} value={movie.MaPhim}>{movie.TenPhim} · {movie.ThoiLuong} phút</option>)}
                 </select>
               </FormField>
-              <FormField label="Phòng chiếu" required>
-                <select required value={formData.MaPhongChieu} onChange={(event) => onFormChange('MaPhongChieu', event.target.value)}>
+              <FormField
+                label="Phòng chiếu"
+                required
+                helperText={hasHistoryOnly ? 'Không thể đổi phòng do đã có lịch sử đặt vé' : undefined}
+              >
+                <select
+                  required
+                  disabled={hasHistoryOnly}
+                  value={formData.MaPhongChieu}
+                  onChange={(event) => onFormChange('MaPhongChieu', event.target.value)}
+                >
                   {rooms.length === 0 && <option value="">Chưa có phòng khả dụng</option>}
                   {rooms.map((room) => <option key={room.MaPhongChieu} value={room.MaPhongChieu}>{room.TenPhong}</option>)}
                 </select>
