@@ -12,6 +12,16 @@ const toTimeMs = (value) => {
   return Number.isFinite(ms) ? ms : 0;
 };
 
+// Respect the cinema deadline. Older deployments only supply the showtime.
+export const bookingRefundDeadline = (booking, showtimeStart) => {
+  if (booking?.HanHuyVe) {
+    const ms = toTimeMs(booking.HanHuyVe);
+    return ms ? new Date(ms) : null;
+  }
+  const start = toTimeMs(showtimeStart);
+  return start ? new Date(start - REFUND_CUTOFF_MS) : null;
+};
+
 /**
  * Xác định đơn CHO_THANH_TOAN còn đủ thời gian giữ ghế VÀ suất chiếu chưa bắt đầu/chưa bị khóa để tiếp tục thanh toán hay không.
  */
@@ -137,7 +147,7 @@ export const getLatestRefundForBooking = (refundRequests, maPhieuDat) => {
  * Kiểm tra điều kiện gửi (hoặc gửi lại sau TU_CHOI) yêu cầu hoàn tiền theo đúng quy tắc Backend:
  * - Phiếu đang DA_THANH_TOAN
  * - Chưa soát vé (DaCheckIn = false)
- * - Còn >= 60 phút trước giờ chiếu
+ * - Còn trong hạn hủy vé của rạp (mặc định trước giờ chiếu 60 phút)
  * - Không có yêu cầu CHO_XU_LY hoặc DA_HOAN.
  */
 export const canRequestBookingRefund = (booking, latestRefund, showtimeStart, now = new Date()) => {
@@ -147,9 +157,8 @@ export const canRequestBookingRefund = (booking, latestRefund, showtimeStart, no
 
   const startMs = toTimeMs(showtimeStart);
   const nowMs = toTimeMs(now);
-  if (!startMs || startMs - nowMs < REFUND_CUTOFF_MS) return false;
-
-  return true;
+  const deadline = bookingRefundDeadline(booking, showtimeStart);
+  return Boolean(deadline && startMs > nowMs && nowMs <= deadline.getTime());
 };
 
 /**
@@ -162,5 +171,6 @@ export const isRefundWindowClosed = (booking, latestRefund, showtimeStart, now =
 
   const startMs = toTimeMs(showtimeStart);
   const nowMs = toTimeMs(now);
-  return startMs > nowMs && startMs - nowMs < REFUND_CUTOFF_MS;
+  const deadline = bookingRefundDeadline(booking, showtimeStart);
+  return Boolean(deadline && startMs > nowMs && nowMs > deadline.getTime());
 };

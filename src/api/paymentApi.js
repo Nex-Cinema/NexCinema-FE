@@ -1,6 +1,6 @@
 import axiosClient from './axiosClient';
 
-export const getPaymentGateways = () => axiosClient.get('/payment/gateways');
+export const getPaymentGateways = signal => axiosClient.get('/payment/gateways', { signal, timeout: 8000 });
 
 /**
  * Tạo link thanh toán PayOS
@@ -14,8 +14,8 @@ export const createPayOSPayment = (maPhieuDat) => {
  * Lấy trạng thái giao dịch thanh toán PayOS
  * @param {string} maGiaoDich 
  */
-export const getPayOSPaymentStatus = (maGiaoDich) => {
-  return axiosClient.get(`/payment/payos/${maGiaoDich}/status`);
+export const getPayOSPaymentStatus = (maGiaoDich, signal) => {
+  return axiosClient.get(`/payment/payos/${maGiaoDich}/status`, { signal, timeout: 8000 });
 };
 
 /**
