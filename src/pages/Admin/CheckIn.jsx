@@ -22,8 +22,72 @@ import AdminButton from '../../components/Admin/Common/AdminButton';
 import { normalizeAdmissionQr } from '../../utils/admissionQr';
 import { checkInAdmissionQr } from '../../services/admin/admissionService';
 import { formatDateTime } from '../../utils/formatHelper';
+import { formatShowtimeDate, formatShowtimeTime } from '../../utils/showtimeHelper';
 
 const READER_ELEMENT_ID = 'admin-qr-reader';
+
+export const CheckInSuccessBanner = ({ result, onReset }) => {
+  if (!result) return null;
+  const movieTitle = result.Phim?.TenPhim;
+  const roomName = result.PhongChieu?.TenPhong;
+  const showtimeLabel = result.SuatChieu?.GioChieu
+    ? `${formatShowtimeTime(result.SuatChieu.GioChieu)}${result.SuatChieu.NgayChieu ? ` · ${formatShowtimeDate(result.SuatChieu.NgayChieu)}` : ''}`
+    : '';
+  const seatList = Array.isArray(result.DanhSachGhe) && result.DanhSachGhe.length > 0
+    ? result.DanhSachGhe.join(', ')
+    : '';
+  const guestCount = Number(result.SoNguoi || result.SoLuongGhe || 0);
+
+  return (
+    <div
+      className="flex flex-col gap-4 rounded-xl border border-emerald-300 bg-emerald-50/80 p-5 sm:flex-row sm:items-start sm:justify-between"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex items-start gap-3.5">
+        <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-emerald-600" />
+        <div>
+          <h2 className="text-base font-bold text-emerald-950">
+            Soát vé thành công!
+          </h2>
+          {movieTitle && (
+            <p className="mt-1 text-sm font-bold text-neutral-900">
+              {movieTitle}
+              {roomName ? <span className="font-medium text-neutral-600"> · {roomName}</span> : null}
+              {showtimeLabel ? <span className="font-medium text-neutral-600"> · {showtimeLabel}</span> : null}
+            </p>
+          )}
+          <div className="mt-2 grid grid-cols-1 gap-2 text-xs text-neutral-700 sm:grid-cols-2 lg:grid-cols-4 sm:gap-4">
+            <div className="flex items-center gap-1.5">
+              <Ticket className="size-4 shrink-0 text-emerald-600" />
+              <span>Mã đặt vé: <strong className="font-mono text-neutral-900">{result.MaPhieuDat}</strong></span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Layers className="size-4 shrink-0 text-emerald-600" />
+              <span>
+                Số lượng: <strong className="text-neutral-900">{result.SoLuongGhe} ghế</strong>
+                {guestCount > 0 ? <span className="text-neutral-600"> ({guestCount} người)</span> : null}
+              </span>
+            </div>
+            {seatList && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-emerald-700 font-semibold">Ghế:</span>
+                <strong className="text-neutral-900">{seatList}</strong>
+              </div>
+            )}
+            <div className="flex items-center gap-1.5">
+              <Calendar className="size-4 shrink-0 text-emerald-600" />
+              <span>Thời gian: <strong className="text-neutral-900">{result.ThoiGianCheckIn ? formatDateTime(result.ThoiGianCheckIn) : 'Vừa xong'}</strong></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <AdminButton variant="outline" className="shrink-0 self-end sm:self-center" onClick={onReset}>
+        <RefreshCw className="size-4" /> Tiếp tục soát vé
+      </AdminButton>
+    </div>
+  );
+};
 
 const CheckIn = () => {
   // Input methods & states
@@ -263,39 +327,7 @@ const CheckIn = () => {
 
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Results Banner if Success or API Error */}
-        {checkInResult && (
-          <div
-            className="flex flex-col gap-4 rounded-xl border border-emerald-300 bg-emerald-50/80 p-5 sm:flex-row sm:items-start sm:justify-between"
-            role="status"
-            aria-live="polite"
-          >
-            <div className="flex items-start gap-3.5">
-              <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-emerald-600" />
-              <div>
-                <h2 className="text-base font-bold text-emerald-950">
-                  Soát vé thành công!
-                </h2>
-                <div className="mt-2 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3 sm:gap-6 text-neutral-700">
-                  <div className="flex items-center gap-1.5">
-                    <Ticket className="size-4 text-emerald-600" />
-                    <span>Mã đặt vé: <strong className="font-mono text-neutral-900">{checkInResult.MaPhieuDat}</strong></span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Layers className="size-4 text-emerald-600" />
-                    <span>Số lượng ghế: <strong className="text-neutral-900">{checkInResult.SoLuongGhe} ghế</strong></span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Calendar className="size-4 text-emerald-600" />
-                    <span>Thời gian: <strong className="text-neutral-900">{checkInResult.ThoiGianCheckIn ? formatDateTime(checkInResult.ThoiGianCheckIn) : 'Vừa xong'}</strong></span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <AdminButton variant="outline" className="shrink-0 self-end sm:self-center" onClick={handleReset}>
-              <RefreshCw className="size-4" /> Tiếp tục soát vé
-            </AdminButton>
-          </div>
-        )}
+        <CheckInSuccessBanner result={checkInResult} onReset={handleReset} />
 
         {apiError && (
           <div

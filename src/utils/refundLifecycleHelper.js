@@ -1,3 +1,5 @@
+import { MIN_PAYMENT_TTL_SECONDS } from './paymentFlowHelper.js';
+
 export const REFUND_CUTOFF_MINUTES = 60;
 
 const UPCOMING_BOOKING_STATUSES = new Set(['DA_THANH_TOAN', 'CHO_HOAN_TIEN']);
@@ -11,11 +13,100 @@ const toTimeMs = (value) => {
 };
 
 /**
+ * Xác định đơn CHO_THANH_TOAN còn đủ thời gian giữ ghế VÀ suất chiếu chưa bắt đầu/chưa bị khóa để tiếp tục thanh toán hay không.
+ */
+export const isResumablePendingBooking = (booking, now = new Date(), showtimeStart = null) => {
+  if (!booking || booking.TrangThai !== 'CHO_THANH_TOAN') return false;
+  if (booking.Phim?.KhaDung === false) return false;
+  if (booking.ChiTietDatVes?.[0]?.SuatChieu?.KhaDung === false) return false;
+  const nowMs = toTimeMs(now);
+  if (showtimeStart) {
+    const startMs = toTimeMs(showtimeStart);
+    if (startMs > 0 && startMs <= nowMs) return false;
+  }
+  const expiresMs = toTimeMs(booking.HetHanLuc);
+  if (expiresMs <= 0) return false;
+  return (expiresMs - nowMs) / 1000 >= MIN_PAYMENT_TTL_SECONDS;
+};
+
+/**
+ * Xác định đơn CHO_THANH_TOAN có suất chiếu đã bắt đầu (không còn được phép tiếp tục thanh toán).
+ */
+export const isPendingShowtimeStarted = (booking, showtimeStart, now = new Date()) => {
+  if (!booking || booking.TrangThai !== 'CHO_THANH_TOAN') return false;
+  const startMs = toTimeMs(showtimeStart);
+  const nowMs = toTimeMs(now);
+  return startMs > 0 && startMs <= nowMs;
+};
+
+/**
+ * Xác định đơn chờ thanh toán đã hết hạn giữ ghế (HET_HAN hoặc quá HetHanLuc).
+ */
+export const isPendingBookingExpired = (booking, now = new Date()) => {
+  if (!booking) return false;
+  if (booking.TrangThai === 'HET_HAN') return true;
+  if (booking.TrangThai !== 'CHO_THANH_TOAN') return false;
+  const expiresMs = toTimeMs(booking.HetHanLuc);
+  const nowMs = toTimeMs(now);
+  return expiresMs > 0 && expiresMs <= nowMs;
+};
+
+/**
+ * Xác định đơn CHO_THANH_TOAN sắp hết hạn (< MIN_PAYMENT_TTL_SECONDS) nên không thể mở lại thanh toán.
+ */
+export const isPendingBookingClosingSoon = (booking, now = new Date(), showtimeStart = null) => {
+  if (!booking || booking.TrangThai !== 'CHO_THANH_TOAN') return false;
+  const nowMs = toTimeMs(now);
+  if (showtimeStart) {
+    const startMs = toTimeMs(showtimeStart);
+    if (startMs > 0 && startMs <= nowMs) return false;
+  }
+  const expiresMs = toTimeMs(booking.HetHanLuc);
+  if (expiresMs <= 0) return false;
+  const remainingSec = (expiresMs - nowMs) / 1000;
+  return remainingSec > 0 && remainingSec < MIN_PAYMENT_TTL_SECONDS;
+};
+
+/**
+ * Xác định trường hợp hoàn tiền tự động do thanh toán phát sinh sau khi hết hạn giữ ghế (không áp dụng cho khách tự hủy DA_HUY + DA_HOAN thông thường).
+ */
+export const isLatePaymentRefundBooking = (booking, refundReq) => {
+  if (!booking || !refundReq) return false;
+  if (refundReq.TrangThai !== 'CHO_XU_LY' && refundReq.TrangThai !== 'DA_HOAN') return false;
+  if (booking.TrangThai === 'HET_HAN') return true;
+  if (booking.TrangThai === 'DA_HUY') {
+    return /quá hạn giữ ghế|hết hạn\/bị hủy/i.test(String(refundReq.LyDo || ''));
+  }
+  return false;
+};
+
+/**
+ * Xác định đơn CHO_THANH_TOAN còn có thể hủy hay không (bao gồm cả khi còn dưới 30 giây).
+ */
+export const canCancelPendingBooking = (booking, now = new Date(), showtimeStart = null) => {
+  if (!booking || booking.TrangThai !== 'CHO_THANH_TOAN') return false;
+  if (booking.DaCheckIn) return false;
+  const nowMs = toTimeMs(now);
+  if (booking.HetHanLuc) {
+    const expiresMs = toTimeMs(booking.HetHanLuc);
+    if (expiresMs > 0 && expiresMs <= nowMs) return false;
+  }
+  if (showtimeStart) {
+    const startMs = toTimeMs(showtimeStart);
+    if (startMs > 0 && startMs <= nowMs) return false;
+  }
+  return true;
+};
+
+/**
  * Xác định phiếu đặt vé có thuộc tab "Vé sắp xem" hay không.
- * Giữ vé sắp chiếu đang chờ duyệt hoàn tiền (CHO_HOAN_TIEN) ở tab này để khách dễ theo dõi.
+ * Giữ vé sắp chiếu đang chờ duyệt hoàn tiền (CHO_HOAN_TIEN) hoặc đơn chờ chưa hết hạn (CHO_THANH_TOAN, kể cả < 30 giây) ở tab này để khách dễ theo dõi và hủy.
  */
 export const isUpcomingBooking = (booking, showtimeStart, now = new Date()) => {
-  if (!booking || !UPCOMING_BOOKING_STATUSES.has(booking.TrangThai)) return false;
+  if (!booking) return false;
+  const isTrackedStatus = UPCOMING_BOOKING_STATUSES.has(booking.TrangThai);
+  const isPendingActive = canCancelPendingBooking(booking, now, showtimeStart);
+  if (!isTrackedStatus && !isPendingActive) return false;
   const startMs = toTimeMs(showtimeStart);
   const nowMs = toTimeMs(now);
   return startMs > 0 && startMs >= nowMs;

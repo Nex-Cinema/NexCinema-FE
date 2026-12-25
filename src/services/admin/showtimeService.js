@@ -13,7 +13,11 @@ const showtimeService = {
         console.error('Error fetching seats for showtime:', st.MaSuatChieu, err);
       }
 
-      const bookedCount = gheList.filter(g => g.TrangThai === 'DA_DAT' || g.TrangThai === 'DANG_GIU').length;
+      const bookedCount = gheList.filter(g => g.TrangThai === 'DA_DAT').length;
+      const heldCount = gheList.filter(g => g.TrangThai === 'DANG_GIU').length;
+      const activeTickets = Number(st.SoVeHieuLuc ?? bookedCount);
+      const activeHolds = Number(st.SoGheDangGiu ?? heldCount);
+      const hasHistory = Boolean(st.CoLichSuDatVe ?? (bookedCount > 0));
       
       const startLocal = st.GioChieu ? new Date(st.GioChieu) : null;
       let endLocalStr = '';
@@ -38,7 +42,10 @@ const showtimeService = {
         TenPhong: st.PhongChieu?.TenPhong || 'N/A',
         TenLoaiNgay: st.LoaiNgay?.TenLoaiNgay || 'N/A',
         TongSoGhe: gheList.length,
-        DaDat: bookedCount
+        SoVeHieuLuc: activeTickets,
+        SoGheDangGiu: activeHolds,
+        CoLichSuDatVe: hasHistory,
+        DaDat: bookedCount + heldCount,
       };
     }));
 

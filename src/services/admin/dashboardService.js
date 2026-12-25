@@ -9,6 +9,9 @@ export function mapDashboard(revenue, showtimes, refunds) {
   const occupied = showtimes.reduce((sum, show) => sum + Number(show.SoGheDaDat), 0);
   return {
     revenue: Number(revenue.TongDoanhThu),
+    collectedRevenue: Number(revenue.TongTienDaThu ?? revenue.TongDoanhThu ?? 0),
+    refundedAmount: Number(revenue.TongTienDaHoan ?? 0),
+    pendingRefundAmount: Number(revenue.TongTienChoHoan ?? 0),
     pendingRefunds: refunds.pagination.total,
     occupancy: capacity ? (occupied / capacity * 100).toFixed(1) : '0.0',
     showtimes: [...showtimes].sort((a, b) => a.GioChieu.localeCompare(b.GioChieu)),
