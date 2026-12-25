@@ -1,0 +1,310 @@
+/* Keep one call and its controls visible across the auditorium, ticket and QR. */
+.nex-dialog.call-workspace { width: min(468px,100vw); }
+.call-workspace .call-booking { background: var(--screen-ink); }
+.companion-caption { display: none; }
+.call-workspace .mini-call,.call-checkout-frame .mini-call {
+  display: flex; gap: 5px; flex: none; min-height: 72px; padding: 4px 14px; margin: 0; border-radius: 0;
+}
+.call-workspace .mini-call .mini-resume strong,.call-checkout-frame .mini-call .mini-resume strong { display: block; font-size: .8125rem; line-height: 1.3; }
+.call-workspace .mini-resume,.call-checkout-frame .mini-resume { gap: 4px; }
+.call-workspace .mini-resume .nex-orbit,.call-checkout-frame .mini-resume .nex-orbit { width: 62px; }
+.call-checkout-frame .mini-resume:disabled { opacity: 1; }
+.call-workspace .mini-resume .call-time,.call-checkout-frame .mini-resume .call-time { font-size: .75rem; }
+.call-workspace .call-finished { min-height: 72px; gap: 8px; padding: 8px 16px; }
+.call-finished > svg { flex: none; }
+.call-finished button { color: var(--screen-paper); background: var(--call-wash, var(--screen-rule)); flex: none; }
+.call-finished button + button { margin-left: 0; }
+.call-finished span { flex: 1; }
+.nex-ended { font-size: .875rem; text-align: center; color: var(--client-muted); padding: 4px; }
+.call-seating {
+  color: var(--client-text); background: var(--client-surface); display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  flex: 1 1 0; border-radius: 26px 26px 0 0; overflow: hidden;
+}
+.room-scroll {
+  min-height: 0; flex: 1 1 0; display: flex; flex-direction: column; align-items: stretch; padding: 18px 20px 2px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.room-scroll > * { flex-shrink: 0; }
+.room-heading { display: flex; align-items: center; gap: 12px; }
+.room-heading img,.room-heading .client-movie-image-fallback,.hold-film img,.hold-film .client-movie-image-fallback {
+  flex: none; width: 52px; height: 72px; object-fit: cover; border-radius: 8px;
+}
+.room-heading h2,.hold-film h3 { font-size: 1.25rem; letter-spacing: -.04em; font-weight: 800; line-height: 1.28; overflow-wrap: anywhere; outline: none; }
+.room-heading div { min-width: 0; }
+.room-heading p,.hold-film p { font-size: .8125rem; color: var(--client-muted); line-height: 1.45; margin-top: 2px; }
+.room-heading p:first-of-type { color: var(--client-text); font-weight: 550; }
+.room-heading button { order: -1; display: grid; place-items: center; width: 44px; height: 44px; flex: none; margin-inline: -12px -8px; border-radius: 50%; }
+.room-heading button:hover { background: var(--client-bg); }
+.room-times { display: flex; gap: 8px; padding: 4px; margin: 12px -4px 0; overflow-x: auto; }
+.room-times button {
+  flex: 1 0 0; min-width: 92px; min-height: 44px; border-radius: 12px; border: 1px solid var(--ticket-rule);
+  color: var(--client-muted); font-size: .75rem; padding: 6px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.room-times strong { font-size: 1rem; font-weight: 750; color: var(--client-text); margin-right: 5px; }
+.room-times small { display: block; font-size: .75rem; overflow: hidden; text-overflow: ellipsis; }
+.room-times button[aria-pressed=true] { background: var(--ticket-tint); border-color: var(--client-primary); color: var(--client-primary-hover); }
+.room-times button[aria-pressed=true] strong { color: inherit; }
+.room-times button:hover { border-color: var(--client-primary); }
+.room-floor { display: flex; flex-direction: column; flex-grow: 1; gap: 12px; justify-content: center; align-items: stretch; padding-top: 16px; }
+.room-floor .map-message button { display: flex; align-items: center; gap: 6px; color: var(--client-primary); height: 44px; font-weight: 650; }
+.room-seats { display: flex; }
+.room-seats .floor-scroll { background: transparent; border-radius: 0; }
+.room-seats .floor-plan { padding: 6px 4px; }
+.room-seats .screen-curve {
+  border-top: 3px solid var(--screen-ink); border-radius: 50% 50% 0 0;
+  padding-top: 8px; margin: 0 2% 16px; position: relative; font-size: .75rem; font-weight: 500; line-height: 1.25;
+  background: linear-gradient(to bottom,var(--client-bg),transparent);
+}
+.room-seats .seat-grid { --seat-side: min(12.3vw,6.05dvh,52px); gap: 4px; }
+.room-seats .seat-grid button { color: var(--client-text); }
+.room-seats .seat-grid button svg { color: var(--client-surface-soft); }
+.room-seats .seat-grid button svg > g:first-child { stroke: color-mix(in srgb,var(--client-text) 41%,white); }
+.room-seats .seat-grid button span { color: var(--client-text); font-size: .8125rem; }
+.room-seats .seat-grid button[aria-pressed=true] svg { color: var(--client-primary); }
+.room-seats .seat-grid button[aria-pressed=true] svg > g:first-child { stroke: var(--client-primary-hover); }
+.room-seats .seat-grid button[aria-pressed=true] span { color: var(--client-surface); }
+.room-seats .seat-grid button:disabled svg { color: var(--client-border); }
+.room-seats .seat-grid button:disabled span { color: var(--client-muted); }
+.room-seats .seat-grid button:not(:disabled):hover { background: var(--ticket-tint); }
+.room-key,.room-key span,.room-tools,.room-tools button,.room-stub p,.room-selection,.room-selection strong { display: flex; align-items: center; }
+.room-key { justify-content: center; gap: 16px; font-size: .75rem; color: var(--client-muted); }
+.room-key span { gap: 6px; }
+.room-key i { width: 13px; height: 12px; border-radius: 4px; background: var(--client-surface-soft); border: 1px solid var(--client-muted); }
+.room-key span:nth-child(2) i { background: var(--client-primary); border-color: var(--client-primary); }
+.room-key span:nth-child(3) i { background: var(--client-border); border-color: var(--client-border); }
+.room-tools { min-height: 44px; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: .8125rem; line-height: 1.45; color: var(--client-muted); }
+.room-tools button { flex: none; min-height: 44px; gap: 4px; color: var(--client-text); font-weight: 600; }
+.room-tools button:hover { color: var(--client-primary-hover); }
+.room-stub p.room-warning { display: block; color: var(--client-primary-hover); line-height: 1.35; text-align: center; margin-top: 6px; }
+.room-stub {
+  padding: 16px 20px max(12px,env(safe-area-inset-bottom)); background: var(--client-surface-soft);
+  border-top: 1px dashed var(--ticket-rule); flex: none;
+}
+.room-selection { justify-content: space-between; gap: 12px; line-height: 1.35; }
+.room-selection > div:last-child,.hold-summary > div:last-child { text-align: right; flex: none; }
+.room-selection strong,.hold-summary strong { font-size: 1.25rem; letter-spacing: -.04em; font-weight: 800; gap: 8px; }
+.room-selection strong svg { flex: none; color: var(--client-primary); }
+.room-selection small,.hold-summary small { display: block; color: var(--client-muted); margin-block: 2px; font-size: .8125rem; }
+.room-stub .client-primary-button { width: 100%; min-height: 50px; margin-top: 14px; border-radius: 14px; font-size: 1rem; font-weight: 700; }
+.room-stub .client-primary-button:disabled { background: var(--client-border); color: var(--client-muted); cursor: not-allowed; }
+.room-stub p { margin-top: 10px; justify-content: center; gap: 6px; font-size: .8125rem; color: var(--client-muted); }
+.room-stub p svg { flex: none; color: var(--client-primary); }
+.call-seating button:focus-visible,.hold-code a:focus-visible { outline: 2px solid var(--client-primary); outline-offset: 2px; }
+.room-seats button:focus-visible { outline-offset: -1px; }
+.call-checkout-frame { display: flex; min-height: 0; height: min(92dvh,var(--visible-height,100dvh)); flex-direction: column; }
+.call-checkout-frame .call-finished { background: var(--screen-ink); }
+.call-checkout-page { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+.call-pay-qr { max-width: 650px; margin: 20px auto; background: var(--client-surface); border-radius: 20px; overflow: hidden; }
+.call-pay-qr header { background: var(--screen-ink); }
+.hold-code,.hold-status article {
+  margin-block: 18px 0; border-radius: 20px; background: var(--client-surface); padding: 18px;
+  box-shadow: var(--ticket-shadow); overflow: hidden;
+}
+.hold-film,.hold-summary,.hold-scan p,.hold-status-title,.hold-status-title span { display: flex; align-items: center; gap: 12px; }
+.hold-summary { justify-content: space-between; margin-block: 16px 0; padding-block: 14px 0; border-top: 1px solid var(--ticket-rule); line-height: 1.25; }
+.hold-summary > :first-child strong { color: var(--client-primary); }
+.hold-scan { position: relative; text-align: center; margin-block: 16px 0; padding-top: 6px; border-top: 1px dashed var(--ticket-rule); }
+.hold-scan::before,.hold-scan::after { content: ''; position: absolute; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: var(--client-bg); }
+.hold-scan::before { left: -18px; width: 10px; border-radius: 0 10px 10px 0; }
+.hold-scan::after { right: -18px; width: 10px; border-radius: 10px 0 0 10px; }
+.hold-scan a { width: clamp(174px,27cqh,240px); max-width: 100%; display: block; margin: auto; }
+.hold-scan svg[role=img] { width: 100%; height: auto; aspect-ratio: 1; }
+.hold-scan p { font-size: .875rem; font-weight: 650; justify-content: center; gap: 6px; }
+.hold-scan small { margin-top: 6px; color: var(--client-muted); display: block; font-size: .75rem; line-height: 1.45; }
+.call-slip:has(.hold-code) { justify-content: space-between; }
+.call-slip .hold-code { margin-bottom: 0; }
+.call-slip:has(.hold-code) .call-booking-actions { margin-top: 0; }
+.call-slip .review-map { color: var(--client-muted); margin-top: 0; }
+.call-slip .call-back + .review-map { order: 1; }
+.call-slip .call-booking-note { order: 2; }
+.hold-status { width: min(100% - 32px,420px); margin: auto; min-height: 92dvh; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding-block: 32px; }
+.hold-status article { width: 100%; color: var(--client-text); padding: 24px; display: grid; gap: 16px; text-align: left; }
+.hold-status h1 { font-size: 1.6rem; font-weight: 800; line-height: 1.25; letter-spacing: -.04em; }
+.hold-status p { font-size: 1rem; color: var(--client-muted); line-height: 1.55; }
+.hold-status .hold-summary { margin: 0; padding-block: 18px; border-block: 1px dashed var(--ticket-rule); }
+.hold-status-title { justify-content: space-between; font-weight: 700; }
+.hold-status > p { margin-top: 16px; font-size: .875rem; max-width: 32ch; }
+
+@media (min-width: 850px) and (min-height: 580px) {
+  .nex-dialog.call-workspace { width: min(920px,94vw); }
+  .call-workspace .call-booking { flex-direction: row; }
+  .call-workspace .mini-call,.call-workspace .call-finished {
+    padding: 24px 20px 40px; flex: 0 0 41%; min-width: 0; flex-wrap: wrap;
+    justify-content: center; gap: 16px; align-content: center;
+    background: radial-gradient(ellipse 96% 65% at 50% 34%,color-mix(in srgb,var(--client-primary) 21%,transparent),transparent 84%),var(--screen-ink);
+  }
+  .call-workspace .mini-call .mini-resume {
+    flex: 0 0 100%; flex-direction: column; justify-content: center; gap: 0;
+    text-align: center; padding-bottom: 12px;
+  }
+  .call-workspace .mini-call .mini-resume .nex-orbit { width: min(30vw,39cqh,304px); }
+  .call-workspace .mini-call .mini-resume strong { font-size: 1.4rem; font-weight: 750; letter-spacing: -.035em; }
+  .call-workspace .mini-resume .call-time { display: block; margin-top: 6px; color: var(--screen-dim); font-size: .94rem; }
+  .call-workspace .mini-call .companion-caption {
+    text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+    overflow: hidden; flex: 0 0 100%; text-align: center; line-height: 1.55; font-size: 1rem;
+    color: var(--screen-dim); height: 6.2em; margin-bottom: 10px; padding-inline: 12px;
+  }
+  .call-workspace .mini-call > button:not(.mini-resume) { width: 52px; height: 52px; }
+  .call-workspace .call-finished { flex-direction: column; font-size: 1rem; text-align: center; }
+  .call-workspace .call-finished span { flex: none; }
+  .call-workspace .call-finished button { margin: 0; }
+  .call-workspace .call-finished > svg { width: 36px; height: 36px; }
+  .call-workspace .call-slip,.call-workspace .call-seating { flex: 1 1 0; border-radius: 24px 0 0 24px; min-width: 0; }
+  .call-workspace .call-slip { padding-inline: 28px; }
+  .call-workspace .room-scroll { padding-inline: 32px; padding-top: 24px; }
+  .call-workspace .room-stub { padding-inline: 32px; }
+  .room-seats .seat-grid { --seat-side: clamp(36px,calc(8cqh - 14px),52px); gap: 6px; }
+  .room-seats .seat-grid button span { font-size: .875rem; }
+  .room-tools,.room-key,.room-heading p,.room-stub p { font-size: .875rem; }
+  .room-heading h2 { font-size: 1.5rem; }
+  .room-times small { font-size: .8125rem; }
+}
+@media (max-width: 760px) {
+  .nex-dialog.call-workspace { width: 100%; border-radius: 0; }
+  .call-checkout-frame { height: min(100dvh,var(--visible-height,100dvh)); }
+}
+@media (max-width: 380px) {
+  .call-workspace .mini-call,.call-checkout-frame .mini-call { gap: 3px; padding-inline: 8px; }
+  .call-workspace .mini-call .mini-resume strong,.call-checkout-frame .mini-call .mini-resume strong { font-size: .75rem; }
+  .call-workspace .mini-resume .nex-orbit,.call-checkout-frame .mini-resume .nex-orbit { width: 54px; }
+  .room-scroll,.room-stub { padding-inline: 14px; }
+  .room-key { gap: 10px; }
+  .room-times { gap: 5px; }
+  .room-heading { gap: 8px; }
+  .room-heading p { font-size: .75rem; }
+  .room-seats .seat-grid button span { font-size: .75rem; }
+  .room-selection strong,.hold-summary strong { font-size: 1.125rem; }
+  .room-stub p,.room-tools { font-size: .75rem; }
+}
+@media (max-width: 343px) {
+  .call-workspace .mini-call > button:not(.mini-resume),.call-checkout-frame .mini-call > button:not(.mini-resume) { width: 40px; height: 42px; }
+  .call-workspace .mini-call .mini-resume strong,.call-checkout-frame .mini-call .mini-resume strong { line-height: 1.15; }
+  .room-seats .seat-grid { --seat-side: 38px; }
+  .room-times button { min-width: 85px; }
+  .room-times strong { font-size: .875rem; }
+  .room-heading img { width: 40px; height: 56px; }
+  .room-heading p { line-height: 1.3; }
+  .room-stub p { font-size: .75rem; }
+}
+@container call-booking (max-height: 735px) {
+  .room-floor { padding-top: 6px; gap: 6px; }
+  .room-heading img { width: 44px; height: 60px; }
+  .room-heading h2 { font-size: 1.125rem; }
+  .room-heading p { font-size: .75rem; margin-top: 0; }
+  .room-heading { gap: 8px; }
+  .room-tools { margin-top: 0; }
+  .room-times { margin-top: 6px; }
+  .room-scroll,.call-workspace .room-scroll { padding-top: 12px; }
+  .room-stub { padding-block: 10px max(8px,env(safe-area-inset-bottom)); }
+  .room-stub .client-primary-button { min-height: 46px; margin-top: 8px; }
+  .room-stub p { margin-top: 6px; }
+  .room-seats .screen-curve { margin-bottom: 6px; padding-top: 5px; }
+  .hold-code { margin-top: 10px; padding-block: 12px; }
+  .hold-film img { width: 40px; height: 56px; }
+  .hold-summary { margin-top: 10px; padding-top: 8px; }
+  .hold-scan { margin-top: 10px; padding-top: 0; }
+}
+@container call-booking (max-height: 600px) {
+  .room-seats .seat-grid { --seat-side: 38px; gap: 2px; }
+  .room-stub p { display: none; }
+  .room-key { font-size: .75rem; }
+  .room-selection strong { font-size: 1rem; }
+  .call-workspace .mini-call { min-height: 60px; }
+}
+@media (orientation:landscape) and (max-height:550px) {
+  .nex-dialog.call-workspace { width: 100%; height: 100dvh; max-width: none; max-height: 100dvh; border-radius: 0; }
+  .call-workspace .concierge-frame { height: min(100dvh,var(--visible-height,100dvh)); }
+  .call-workspace .mini-call { min-height: 54px; padding-block: 0; }
+  .call-workspace .call-seating { flex-direction: row; }
+  .room-scroll { display: grid; grid-template-columns: minmax(150px,.9fr) minmax(224px,1fr); gap: 6px 10px; padding-inline: 10px; }
+  .room-heading,.room-times,.room-tools { grid-column: 1; }
+  .room-heading img { display: none; }
+  .room-times { display: grid; grid-template-columns: 1fr; }
+  .room-times button { padding: 4px; min-height: 36px; }
+  .room-floor { grid-column: 2; grid-row: 1 / span 3; }
+  .room-seats .seat-grid { --seat-side: 35px; }
+  .room-tools { flex-wrap: wrap; }
+  .room-tools span { display: none; }
+  .room-tools .room-warning { display: block; }
+  .room-stub { flex: 0 0 28%; padding: 16px; border-top: none; border-left: 1px dashed var(--ticket-rule); display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+  .room-selection { flex-direction: column; align-items: start; }
+  .room-selection > div:last-child { text-align: left; }
+  .call-slip:has(.hold-code) { display: flex; justify-content: start; }
+  .hold-code { display: grid; grid-template-columns: 1fr minmax(200px,1fr); align-items: center; gap: 8px; }
+  .hold-scan { grid-row: 1 / span 2; grid-column: 2; border: none; margin: 0; }
+  .hold-scan::before,.hold-scan::after { display: none; }
+}
+@media (orientation:landscape) and (max-height:550px) and (max-width:700px) {
+  .room-stub { padding: 8px; overflow: auto; justify-content: safe center; }
+  .room-key { font-size: .7rem; white-space: nowrap; }
+  .room-floor { padding-top: 3px; gap: 1px; }
+  .room-seats .floor-plan { padding-block: 3px; }
+  .room-seats .screen-curve { margin-bottom: 4px; }
+  .room-stub .client-primary-button { font-size: .875rem; padding-inline: 4px; }
+  .room-stub .client-primary-button svg { display: none; }
+  .room-times { gap: 4px; margin-top: 0; }
+  .room-times button { min-height: 31px; padding: 2px; }
+  .room-key { gap: 8px; }
+  .room-key span { gap: 3px; }
+  .room-tools { margin: 0; }
+  .room-scroll { padding-top: 6px; gap: 4px 8px; }
+  .room-heading p:last-child { display: none; }
+  .room-seats .seat-grid { --seat-side: 32px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .call-seating,.hold-code { animation: detail-in 210ms var(--nex-enter) both; }
+  .call-message { animation: status-in 165ms var(--nex-enter) both; }
+  .mini-call .mini-resume .nex-orbit { transition: width 190ms var(--nex-travel); }
+  .room-seats,.room-heading { animation: status-in 200ms var(--nex-enter) both; }
+  .room-seats .seat-grid button svg { transition: color 150ms ease; }
+  .room-times button { transition: color 150ms ease,background-color 150ms ease,border-color 150ms ease; }
+}
+.mini-detail,.mini-chat { display: flex; align-items: center; gap: 6px; }
+.mini-detail { flex-wrap: wrap; gap: 2px 8px; }
+.mini-chat { color: var(--screen-paper); font-size: .75rem; font-weight: 550; min-height: 18px; }
+.mini-chat > span { display: none; }
+.mini-call[data-typing] { flex-wrap: wrap; }
+.call-message {
+  flex: 0 0 100%; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) 46px;
+  gap: 8px; align-items: center;
+}
+.call-message input {
+  border: 1px solid var(--screen-rule); border-radius: 16px; background: var(--call-wash);
+  height: 46px; min-width: 0; color: var(--screen-paper); padding-inline: 14px; font-size: 1rem;
+}
+.call-message input:focus-visible { outline: 2px solid var(--screen-paper); outline-offset: 2px; }
+.call-message input::placeholder { color: var(--screen-dim); }
+.call-message button { height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--client-primary); }
+.call-message button:disabled { background: var(--call-wash); color: var(--screen-dim); }
+.call-message small { grid-column: 1/-1; font-size: .8125rem; color: var(--screen-paper); }
+@media (min-width:850px) and (min-height:580px) {
+  .call-workspace .mini-resume .mini-detail { justify-content: center; margin-top: 8px; gap: 14px; }
+  .call-workspace .mini-resume .call-time { margin: 0; }
+  .call-workspace .mini-chat { padding: 4px 10px; border-radius: 14px; background: var(--call-wash); }
+  .call-workspace .mini-chat > span { display: inline; }
+  .call-workspace .mini-call[data-typing] .mini-resume { padding-bottom: 0; }
+  .call-workspace .mini-call[data-typing] .mini-resume .nex-orbit { width: min(24vw,31cqh,266px); }
+  .call-workspace .mini-call[data-typing] .companion-caption { height: 4.65em; -webkit-line-clamp: 3; margin: 0; }
+  .call-workspace .mini-call[data-typing] { gap: 12px; padding-block: 14px; }
+}
+.call-checkout-frame .mini-chat > span { display: inline; }
+@media (max-width:430px) {
+  .call-checkout-frame .mini-chat > span { display: none; }
+}
+@media (max-width:849px), (max-height:579px) {
+  .call-workspace .mini-call[data-typing] { padding-bottom: 14px; }
+  .call-workspace .mini-call[data-typing] .companion-caption {
+    display: -webkit-box; order: 1; flex: 0 0 100%; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    height: 2.9em; line-height: 1.45; font-size: .875rem; text-align: center; overflow: hidden;
+    color: var(--screen-dim); padding-inline: 6px; margin-bottom: 4px;
+  }
+  .call-message { order: 2; }
+}
+.call-checkout-frame .mini-call[data-typing] { padding-bottom: 14px; }
+.call-checkout-frame .call-message { max-width: 600px; margin-inline: auto; }
+@media (max-height:460px) {
+  .call-workspace .mini-call[data-typing] .companion-caption { display: none; }
+  .call-workspace .mini-call[data-typing] { padding-block: 0 6px; }
+  .call-workspace .mini-call[data-typing] + .call-seating { overflow-y: auto; }
+}

@@ -1,0 +1,282 @@
+/* The avatar uses the filmstrip N from the cinema mark. Its concentric rings
+   stay still at rest. Canvas and --energy both follow the live audio samples. */
+.nex-orbit {
+  --wave-accent: #ff5e53;
+  --energy: 0;
+  --glow: 252 30 65;
+  width: min(355px, 100cqw, 100cqh);
+  aspect-ratio: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  pointer-events: none;
+}
+.nex-orbit[data-sound="speaker"] { --glow: 255 86 39; }
+.nex-orbit::before,.nex-orbit::after,.nex-avatar::before {
+  content: ""; position: absolute; border-radius: 50%; inset: 0; pointer-events: none;
+}
+.nex-orbit::before {
+  background: radial-gradient(circle, rgb(var(--glow) / .62) 0 26%, rgb(var(--glow) / .24) 43%, transparent 70%);
+  opacity: calc(.56 + var(--energy) * .44);
+  will-change: opacity;
+}
+.nex-orbit::after {
+  inset: 24.6%;
+  border: 1px solid rgb(255 155 154 / .36);
+  box-shadow: inset 0 0 12px rgb(var(--glow) / .15), 0 0 22px rgb(var(--glow) / .25);
+}
+.sound-wave { position: absolute; inset: 0; width: 100%; height: 100%; will-change: transform; }
+.nex-avatar {
+  position: relative; width: 45%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+  color: var(--screen-paper);
+  background:
+    radial-gradient(ellipse at 32% 0%, #ffbca97d, transparent 45%),
+    radial-gradient(ellipse at 50% 108%, #fa003a 3%, transparent 42%),
+    linear-gradient(148deg, #ff5e51 0%, var(--client-primary) 38%, #95001c 78%);
+  box-shadow: 0 0 0 1px #ff90966b, 0 0 24px rgb(var(--glow) / .54),
+    inset 0 2px 2px #ffe1d880, inset -1px -3px 4px #ff727869, inset 0 -14px 24px #61001673;
+}
+.nex-avatar::before { inset: 3%; border: 1px solid #fff2; }
+.nex-avatar svg { width: 72%; filter: drop-shadow(0 3px 6px #6601094f); }
+.nex-orbit.is-compact { width: 68px; flex: none; margin-inline: -8px; }
+.is-compact .nex-avatar { width: 41%; box-shadow: inset 0 1px #fff5, 0 2px 8px #cb003639; }
+.is-compact::before { display: none; }
+.is-compact::after { border-color: #cc143222; }
+.nex-orbit[data-sound="idle"] .nex-avatar { filter: saturate(.65); }
+.nex-orbit[data-sound="idle"]::before { opacity: .35; }
+
+/* Call controls stay inside the visible viewport, including display cutouts. */
+.nex-dialog.in-call {
+  --call-edge: rgb(255 255 255 / .12);
+  --call-wash: rgb(255 255 255 / .075);
+  --call-secondary: #d9ced1;
+  width: 464px; background: var(--screen-ink); color: var(--screen-paper); border-radius: 32px;
+  box-shadow: 0 30px 90px #07050a80, 0 0 0 1px var(--call-edge);
+}
+.nex-dialog.in-call::backdrop { background: rgb(8 6 9 / .84); }
+.in-call .concierge-frame { height: min(790px,92dvh,var(--visible-height,100dvh)); }
+.call-screen {
+  min-height: 0; flex: 1; display: flex; flex-direction: column; overflow: hidden auto;
+  overscroll-behavior: contain; text-align: center;
+  padding: max(20px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));
+  background: radial-gradient(ellipse 90% 55% at 50% 29%, #68132473, transparent 90%),
+    linear-gradient(174deg, #190f15, var(--screen-ink) 70%, #141319);
+}
+.call-screen button:disabled { opacity: .52; }
+.call-screen button:focus-visible,.mini-call button:focus-visible { outline: 2px solid var(--screen-paper); outline-offset: 2px; }
+.call-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; flex: none; }
+.call-head > button,.mini-call > button:not(.mini-resume) {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid var(--call-edge); background: var(--call-wash);
+}
+.call-head > button:last-child { justify-self: end; }
+.call-duration { display: flex; align-items: center; gap: 9px; color: var(--screen-dim); }
+.call-duration[data-live=true] svg { color: #75e7bc; }
+.call-time { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 550; letter-spacing: .055em; }
+.call-identity,.call-detail,.call-footer { display: flex; align-items: center; flex-direction: column; flex-shrink: 0; }
+.call-identity { flex: 1 1 0; justify-content: center; min-height: 174px; }
+.call-visual {
+  width: 100%; flex: 1; display: grid; place-items: center; container-type: size;
+}
+.call-contact { width: 100%; }
+.call-identity h2 { font-size: clamp(30px,4.8dvh,42px); letter-spacing: -.055em; font-weight: 720; line-height: 1.25; outline: 0; }
+.call-status { font-size: 15px; color: #ffb5b8; margin-top: 5px; font-weight: 500; }
+.call-detail { position: relative; justify-content: center; min-height: clamp(124px,16dvh,156px); padding-block: 10px; }
+.call-caption {
+  color: var(--call-secondary); line-height: 1.65; font-size: 15px; text-wrap: balance; max-width: 310px;
+  overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+}
+.call-ticket {
+  display: flex; align-items: center; width: min(372px,100%); text-align: left;
+  padding: 9px 12px 9px 9px; gap: 10px; border-radius: 18px; border: 1px solid var(--call-edge); background: var(--call-wash);
+}
+.call-ticket > :first-child { width: 40px; height: 54px; border-radius: 10px; object-fit: cover; flex: none; }
+.call-ticket > span:nth-child(2) { min-width: 0; flex: 1; }
+.call-ticket strong,.call-ticket small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call-ticket strong { font-size: 14px; font-weight: 600; }
+.call-ticket small { color: var(--call-secondary); font-size: 12px; margin-top: 4px; }
+.call-ticket b { font-size: 13px; font-weight: 650; white-space: nowrap; }
+.call-ticket > svg { margin-left: -6px; color: var(--call-secondary); }
+.call-device {
+  display: flex; align-items: center; gap: 9px; min-height: 44px; border-radius: 24px;
+  font-size: 13px; color: var(--call-secondary); font-weight: 500; padding-inline: 15px;
+}
+.call-device { width: min(250px,100%); justify-content: center; border: 1px solid var(--call-edge); background: rgb(255 255 255 / .04); }
+.call-device span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-device svg { flex-shrink: 0; }
+.call-footer { gap: clamp(14px,3.1dvh,28px); }
+.call-footer p { color: #aea3ac; line-height: 1.5; font-size: 11px; }
+.call-actions { width: min(100%,328px); display: flex; justify-content: space-evenly; gap: clamp(4px,4vw,24px); }
+.call-actions button {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px;
+  width: 84px; font-size: 13px; font-weight: 500; color: var(--screen-dim);
+}
+.call-actions button span {
+  width: 62px; height: 62px; border-radius: 50%; border: 1px solid var(--call-edge);
+  background: var(--call-wash); color: var(--screen-paper); display: grid; place-items: center;
+}
+.call-actions .call-end span,.mini-call > button.call-end {
+  color: var(--screen-paper); background: #e52c3a;
+  box-shadow: inset 0 1px 1px #fff4, 0 5px 18px #aa092532; border: 0;
+}
+.call-actions .call-end span { width: 72px; height: 72px; }
+.call-end svg { transform: rotate(135deg); }
+.call-actions .is-muted span,.call-head .is-muted { color: var(--screen-ink); background: var(--screen-paper); }
+@media (hover: hover) {
+  .call-screen button:hover,.mini-call button:hover { filter: brightness(1.18); }
+  .call-actions button:not(.call-end,.is-muted):hover span,.call-device:hover,.call-ticket:hover { background: #ffffff21; }
+}
+
+/* Small phone controls, plus a separate picker that never starts capture by itself. */
+.speech-source button { min-height: 44px; font-size: 13px; }
+.speech-source .choose-mic { color: var(--client-muted); max-width: 52%; min-width: 100px; }
+.choose-mic span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.choose-mic svg { flex: none; }
+.speech-source .start-call { color: var(--client-primary-hover); border-radius: 24px; background: var(--ticket-tint); padding-inline: 16px; }
+.speech-source button:hover { color: var(--client-primary-hover); }
+.speech-source .start-call:hover { color: var(--screen-paper); background: var(--client-primary); }
+.speech-source .choose-mic + span { text-align: right; }
+.mini-call {
+  --call-wash: #ffffff12; --call-edge: #fff1;
+  display: flex; align-items: center; color: var(--screen-paper); background: var(--screen-ink);
+  border-radius: 16px; gap: 6px; padding: 6px 10px; margin-bottom: 8px;
+}
+.mini-resume { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; text-align: left; border-radius: 8px; }
+.mini-resume .is-compact { width: 58px; }
+.mini-resume > span { min-width: 0; }
+.mini-resume strong { display: block; font-size: 12px; font-weight: 600; }
+.mini-resume .call-time { color: var(--screen-dim); font-size: 11px; }
+.nex-dialog.mic-picker { width: 424px; overflow-y: auto; padding: 20px; }
+.mic-picker::backdrop { background: var(--screen-scrim); }
+.mic-picker-head { display: flex; align-items: center; margin: -4px -6px 12px 2px; }
+.mic-picker-head h3 { margin-right: auto; font-size: 20px; letter-spacing: -.04em; font-weight: 700; }
+.mic-devices { display: flex; flex-direction: column; gap: 6px; max-height: 36dvh; overflow: auto; }
+.mic-devices button { min-height: 52px; display: flex; gap: 12px; align-items: center; padding: 14px; font-size: 14px; font-weight: 550; border-radius: 14px; text-align: left; }
+.mic-devices span { flex: 1; overflow-wrap: anywhere; }
+.mic-devices button:focus-visible { outline-offset: -3px; }
+.mic-devices button:hover { background: var(--control-bg); }
+.mic-devices button[aria-pressed=true] { background: var(--ticket-tint); color: var(--client-primary-hover); }
+.mic-preview { display: flex; align-items: center; gap: 14px; padding: 14px 4px; border-top: 1px solid var(--ticket-rule); margin-top: 16px; }
+.mic-preview strong { font-size: 14px; font-weight: 650; }
+.mic-picker p { font-size: 12px; color: var(--client-muted); margin-top: 4px; line-height: 1.55; overflow-wrap: anywhere; }
+.mic-test-icon { width: 46px; height: 46px; display: grid; place-items: center; background: var(--control-bg); border-radius: 50%; color: var(--client-muted); flex: none; }
+.mic-picker [role=alert] { margin-bottom: 14px; color: var(--client-primary-hover); }
+.mic-picker > .client-primary-button { width: 100%; min-height: 46px; border-radius: 13px; }
+
+@media (max-width: 760px) {
+  .nex-dialog.in-call { width: 100%; border-radius: 0; }
+  .in-call .concierge-frame { height: min(100dvh,var(--visible-height,100dvh)); }
+  .call-screen { padding-inline: max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-right)); }
+  .nex-dialog.mic-picker {
+    margin: auto 0 0; width: 100%; max-width: none; border-radius: 22px 22px 0 0; padding-bottom: max(18px,env(safe-area-inset-bottom));
+  }
+  .mini-call { padding: 4px 6px; gap: 4px; }
+}
+@media (max-width: 420px), (min-width: 761px) and (max-width: 860px) {
+  .mini-resume > svg { display: none; }
+  .mini-resume { gap: 2px; }
+  .mini-resume .nex-orbit { width: 54px; }
+  .mini-resume strong { font-size: 11px; }
+}
+@media (max-height: 770px) {
+  .call-screen { padding-block: max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-bottom)); }
+  .call-footer { gap: 14px; }
+  .call-detail { padding-block: 6px; min-height: 116px; gap: 0; }
+  .call-ticket { padding-block: 6px; }
+  .call-identity h2 { font-size: 32px; }
+}
+@media (max-height: 680px) {
+  .call-identity h2 { font-size: 28px; }
+  .call-status { font-size: 13px; margin-top: 0; }
+  .call-screen { padding-block: max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-bottom)); }
+  .call-actions button { gap: 5px; font-size: 12px; }
+  .call-actions button span { width: 52px; height: 52px; }
+  .call-actions .call-end span { width: 58px; height: 58px; }
+  .call-footer { gap: 10px; }
+  .call-caption { font-size: 13px; -webkit-line-clamp: 2; }
+  .call-detail { min-height: 104px; padding-block: 3px; }
+  .call-ticket > :first-child { width: 32px; height: 44px; }
+}
+@media (max-width: 360px) {
+  .call-ticket { gap: 7px; padding-inline: 6px; }
+  .call-ticket b,.call-ticket small { font-size: 11px; }
+  .call-footer p { font-size: 10px; }
+  .mini-call { gap: 2px; }
+  .mini-resume .nex-orbit { width: 50px; }
+  .mini-resume strong { font-size: 10px; }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .nex-dialog.in-call { width: 100%; max-width: 100%; max-height: 100dvh; margin: auto; border-radius: 0; }
+  .in-call .concierge-frame { height: min(100dvh,var(--visible-height,100dvh)); }
+  .call-screen {
+    display: grid; grid-template-columns: 42% minmax(0,1fr); grid-template-rows: auto 1fr auto; column-gap: 12px;
+    background: radial-gradient(ellipse at 19% 38%, #511427, var(--screen-ink) 62%);
+  }
+  .call-head { grid-column: 1/-1; }
+  .call-identity { grid-row: 2/4; min-height: 0; }
+  .call-footer { gap: 6px; }
+  .call-footer p { font-size: 10px; }
+  .call-actions { gap: 6px; }
+  .call-detail { min-width: 0; min-height: 0; }
+  .call-ticket { gap: 6px; padding-inline: 6px; }
+  .call-ticket > :first-child { height: 34px; width: 26px; }
+}
+.caption-speaker {
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: #ffb5b8;
+  margin-bottom: 5px;
+}
+.mini-call button[data-warning] { color: #ffd5ab; background: #643a29; }
+.offer-subtitle {
+  max-width: min(350px, 100%);
+  font-size: 13px;
+  color: var(--call-secondary);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-wrap: balance;
+  margin: 0 0 8px;
+}
+@media (max-height: 730px) {
+  .offer-subtitle { display: none; }
+}
+.call-report { font-size: 12px; line-height: 1.55; text-align: center; color: var(--client-muted); }
+.call-report summary { cursor: pointer; padding: 8px 0; font-weight: 550; }
+.call-report p { text-wrap: balance; margin-bottom: 5px; }
+.speech-uncertain { display: block; padding-top: 4px; font-size: 12px; color: var(--client-muted); }
+.message.user:has(.edit-speech) p { min-width: 0; max-width: calc(100% - 54px); }
+.message.user .edit-speech { min-width: 44px; min-height: 44px; }
+.mic-echo { border-radius: 14px; background: var(--control-bg); padding: 12px 14px; margin-bottom: 14px; }
+.mic-echo strong { font-size: 13px; font-weight: 650; }
+.mic-echo[data-echo="on"] strong::before {
+  content: ""; display: inline-block; border-radius: 50%; width: 7px; height: 7px;
+  background-color: #198754; margin-right: 7px; vertical-align: 1px;
+}
+.call-actions button:first-child > span { position: relative; }
+.mic-activity:not([hidden]) {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+  right: -4px;
+  bottom: -1px;
+  width: 26px;
+  height: 19px;
+  border-radius: 10px;
+  border: 1px solid var(--call-edge);
+  background-color: var(--screen-ink);
+  color: var(--screen-dim);
+}
+.mic-activity i { width: 2px; height: 3px; background: currentColor; border-radius: 2px; }
+.mic-activity[data-active="true"] { color: #75e7bc; }
+.mic-activity[data-active="true"] i { height: calc(3px + 6px * var(--mic-level)); }
+.mic-activity[data-active="true"] i:nth-child(2) { height: calc(4px + 10px * var(--mic-level)); }
+@media (prefers-reduced-motion: no-preference) {
+  .mic-activity i { transition: height 60ms linear, color 80ms linear; }
+}

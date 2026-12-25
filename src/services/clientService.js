@@ -1,14 +1,14 @@
 import axiosPublic from '../api/axiosPublic';
+import { cinemaDay } from '../utils/cinemaCalendar.js';
 import { formatShowtimeTime } from '../utils/showtimeHelper';
 
 // ============================================================
 // Helper: map Phim record từ backend sang format frontend dùng
 // ============================================================
 const mapMovie = (phim) => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = cinemaDay();
   const releaseDate = phim.NgayKhoiChieu ? new Date(phim.NgayKhoiChieu) : null;
-  const isComingSoon = releaseDate ? releaseDate > today : false;
+  const isComingSoon = releaseDate ? releaseDate.toISOString().slice(0, 10) > today : false;
 
   return {
     // ID dùng để điều hướng URL và tìm kiếm
