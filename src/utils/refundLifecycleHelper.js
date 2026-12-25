@@ -1,3 +1,5 @@
+import { MIN_PAYMENT_TTL_SECONDS } from './paymentFlowHelper.js';
+
 export const REFUND_CUTOFF_MINUTES = 60;
 
 const UPCOMING_BOOKING_STATUSES = new Set(['DA_THANH_TOAN', 'CHO_HOAN_TIEN']);
@@ -11,11 +13,37 @@ const toTimeMs = (value) => {
 };
 
 /**
+ * Xác định đơn CHO_THANH_TOAN còn đủ thời gian giữ ghế để tiếp tục thanh toán hay không.
+ */
+export const isResumablePendingBooking = (booking, now = new Date()) => {
+  if (!booking || booking.TrangThai !== 'CHO_THANH_TOAN') return false;
+  const expiresMs = toTimeMs(booking.HetHanLuc);
+  const nowMs = toTimeMs(now);
+  if (expiresMs <= 0) return false;
+  return (expiresMs - nowMs) / 1000 >= MIN_PAYMENT_TTL_SECONDS;
+};
+
+/**
+ * Xác định đơn chờ thanh toán đã hết hạn giữ ghế (HET_HAN hoặc quá HetHanLuc).
+ */
+export const isPendingBookingExpired = (booking, now = new Date()) => {
+  if (!booking) return false;
+  if (booking.TrangThai === 'HET_HAN') return true;
+  if (booking.TrangThai !== 'CHO_THANH_TOAN') return false;
+  const expiresMs = toTimeMs(booking.HetHanLuc);
+  const nowMs = toTimeMs(now);
+  return expiresMs > 0 && expiresMs <= nowMs;
+};
+
+/**
  * Xác định phiếu đặt vé có thuộc tab "Vé sắp xem" hay không.
- * Giữ vé sắp chiếu đang chờ duyệt hoàn tiền (CHO_HOAN_TIEN) ở tab này để khách dễ theo dõi.
+ * Giữ vé sắp chiếu đang chờ duyệt hoàn tiền (CHO_HOAN_TIEN) hoặc đơn chờ còn hạn (CHO_THANH_TOAN) ở tab này để khách dễ theo dõi.
  */
 export const isUpcomingBooking = (booking, showtimeStart, now = new Date()) => {
-  if (!booking || !UPCOMING_BOOKING_STATUSES.has(booking.TrangThai)) return false;
+  if (!booking) return false;
+  const isTrackedStatus = UPCOMING_BOOKING_STATUSES.has(booking.TrangThai);
+  const isPendingActive = isResumablePendingBooking(booking, now);
+  if (!isTrackedStatus && !isPendingActive) return false;
   const startMs = toTimeMs(showtimeStart);
   const nowMs = toTimeMs(now);
   return startMs > 0 && startMs >= nowMs;

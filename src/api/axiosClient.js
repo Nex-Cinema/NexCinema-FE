@@ -34,6 +34,32 @@ axiosClient.interceptors.request.use(
   },
 );
 
+const AUTH_STORAGE_KEYS = [
+  "accessToken",
+  "refreshToken",
+  "userRole",
+  "userName",
+  "userCode",
+  "userInfo",
+];
+
+const clearAuthStorage = () => {
+  if (typeof localStorage === "undefined") return;
+  AUTH_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+};
+
+const redirectToLoginOnce = () => {
+  if (typeof window === "undefined" || !window.location) return;
+  if (window.location.pathname !== "/login") {
+    window.location.href = "/login";
+  }
+};
+
+const isRefreshRequest = (config) => {
+  const url = String(config?.url || "");
+  return url.includes("/auth/refresh-token");
+};
+
 axiosClient.interceptors.response.use(
   (response) => {
     const { success, data, message, pagination } = response.data;
@@ -46,15 +72,20 @@ axiosClient.interceptors.response.use(
     return Promise.reject(new Error(message || "Có lỗi xảy ra"));
   },
   async (error) => {
-    const originalRequest = error.config;
-    
-    // Check if error status is 401 and it hasn't been retried yet
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    const originalRequest = error.config || {};
+
+    // Check if error status is 401 and it hasn't been retried yet (never recurse on refresh endpoint itself)
+    if (
+      error.response?.status === 401 &&
+      !originalRequest._retry &&
+      !isRefreshRequest(originalRequest)
+    ) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         })
           .then((token) => {
+            originalRequest.headers = originalRequest.headers || {};
             originalRequest.headers.Authorization = `Bearer ${token}`;
             return axiosClient(originalRequest);
           })
@@ -63,50 +94,50 @@ axiosClient.interceptors.response.use(
           });
       }
 
+      const refreshToken =
+        typeof localStorage !== "undefined"
+          ? localStorage.getItem("refreshToken")
+          : null;
+
+      if (!refreshToken) {
+        clearAuthStorage();
+        processQueue(error, null);
+        redirectToLoginOnce();
+        const errData = error.response?.data;
+        if (errData && typeof errData === "object") {
+          return Promise.reject({ ...errData, status: error.response?.status });
+        }
+        return Promise.reject(errData || error);
+      }
+
       originalRequest._retry = true;
       isRefreshing = true;
 
-      const refreshToken = localStorage.getItem("refreshToken");
-      if (refreshToken) {
-        try {
-          const apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api/v1";
-          const response = await axios.post(`${apiBase}/auth/refresh-token`, {
-            refreshToken,
-          });
-          
-          const newAccessToken = response.data?.data?.accessToken;
-          if (newAccessToken) {
-            localStorage.setItem("accessToken", newAccessToken);
-            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-            
-            processQueue(null, newAccessToken);
-            isRefreshing = false;
-            
-            return axiosClient(originalRequest);
-          }
-        } catch (refreshError) {
-          processQueue(refreshError, null);
-          isRefreshing = false;
-          
-          // Clear credentials and redirect to login
-          localStorage.removeItem("accessToken");
-          localStorage.removeItem("refreshToken");
-          localStorage.removeItem("userRole");
-          localStorage.removeItem("userName");
-          localStorage.removeItem("userCode");
-          
-          window.location.href = "/login";
-          return Promise.reject(refreshError);
+      try {
+        const apiBase =
+          import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api/v1";
+        const response = await axios.post(`${apiBase}/auth/refresh-token`, {
+          refreshToken,
+        });
+
+        const newAccessToken = response?.data?.data?.accessToken;
+        if (!newAccessToken) {
+          throw new Error("Không nhận được access token mới.");
         }
-      } else {
-        // No refresh token, clear credentials and redirect to login
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("refreshToken");
-        localStorage.removeItem("userRole");
-        localStorage.removeItem("userName");
-        localStorage.removeItem("userCode");
-        
-        window.location.href = "/login";
+
+        localStorage.setItem("accessToken", newAccessToken);
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+
+        processQueue(null, newAccessToken);
+        return axiosClient(originalRequest);
+      } catch (refreshError) {
+        processQueue(refreshError, null);
+        clearAuthStorage();
+        redirectToLoginOnce();
+        return Promise.reject(refreshError);
+      } finally {
+        isRefreshing = false;
       }
     }
 

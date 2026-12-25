@@ -6,8 +6,14 @@ import axiosClient from '../../../api/axiosClient';
 import { getCustomerProfile, updateCustomerProfile, changeCustomerPassword } from '../../../api/accountApi';
 import { getBookingHistory, getBookingDetail } from '../../../api/bookingHistoryApi';
 import { cancelBooking, getMyRefundRequests } from '../../../api/refundApi';
+import { createPayOSPayment, createVNPayPayment, getPaymentGateways } from '../../../api/paymentApi';
 import { getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
-import { getLatestRefundForBooking, isUpcomingBooking } from '../../../utils/refundLifecycleHelper';
+import {
+  getLatestRefundForBooking,
+  isResumablePendingBooking,
+  isUpcomingBooking,
+} from '../../../utils/refundLifecycleHelper';
+import { getPaymentErrorMessage } from '../../../utils/paymentFlowHelper';
 import { getErrorMessage } from '../../../utils/toastHelper';
 
 // Sub-components
@@ -18,6 +24,7 @@ import BookingDetailModal from './BookingDetailModal';
 import RefundRequestsTab from './RefundRequestsTab';
 import CancelBookingModal from './CancelBookingModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import PayOSModal from '../../../components/payment/PayOSModal';
 
 // ─────────────────────────────────────────────
 // Helper: parse "YYYY-MM-DD" from backend date
@@ -83,6 +90,13 @@ const Profile = () => {
   const [selectedBookingId, setSelectedBookingId] = useState(null);
   const isSubmittingCancelRef = useRef(false);
   const selectedBookingIdRef = useRef(null);
+
+  // --- PENDING PAYMENT RECOVERY STATE ---
+  const [resumingBookingId, setResumingBookingId] = useState(null);
+  const [payOSData, setPayOSData] = useState(null);
+  const [showPayOSModal, setShowPayOSModal] = useState(false);
+  const [pendingCancelBookingId, setPendingCancelBookingId] = useState(null);
+  const [isCancellingPending, setIsCancellingPending] = useState(false);
 
   // ─── Computed ──────────────────────────────
   const now = new Date();
@@ -167,6 +181,128 @@ const Profile = () => {
     setCopiedTicketId(id);
     toast.success('Đã sao chép mã vé!');
     setTimeout(() => setCopiedTicketId(''), 2000);
+  };
+
+  // ─── Pending payment recovery (NC-11) ──────
+  const resolveGatewayForBooking = async (booking) => {
+    const txs = Array.isArray(booking?.GiaoDichs) ? booking.GiaoDichs : [];
+    const sortedTxs = [...txs].sort(
+      (a, b) => new Date(b?.NgayGiaoDich || 0).getTime() - new Date(a?.NgayGiaoDich || 0).getTime(),
+    );
+    const preferredRaw = String(sortedTxs[0]?.PhuongThuc || '').toUpperCase();
+    const preferred = preferredRaw === 'PAYOS' || preferredRaw === 'VNPAY' ? preferredRaw : '';
+
+    let availability = { PAYOS: true, VNPAY: true };
+    try {
+      const gateways = await getPaymentGateways();
+      if (Array.isArray(gateways)) {
+        availability = Object.fromEntries(gateways.map((g) => [String(g.provider || '').toUpperCase(), Boolean(g.available)]));
+      } else if (gateways && typeof gateways === 'object') {
+        availability = {
+          PAYOS: Boolean(gateways.payos?.enabled ?? gateways.PAYOS?.available ?? gateways.PAYOS),
+          VNPAY: Boolean(gateways.vnpay?.enabled ?? gateways.VNPAY?.available ?? gateways.VNPAY),
+        };
+      }
+    } catch {
+      // Fallback to preferred gateway and let payment endpoint validate availability.
+    }
+
+    if (preferred && availability[preferred]) return preferred;
+    if (availability.PAYOS) return 'PAYOS';
+    if (availability.VNPAY) return 'VNPAY';
+    return '';
+  };
+
+  const handleResumePayment = async (booking) => {
+    if (!booking?.MaPhieuDat || resumingBookingId) return;
+    if (!isResumablePendingBooking(booking, new Date())) {
+      toast.error('Đơn đặt vé đã hết hạn giữ ghế, không thể tiếp tục thanh toán.');
+      await fetchBookingsAndRefunds(false);
+      return;
+    }
+
+    setResumingBookingId(booking.MaPhieuDat);
+    const toastId = toast.loading('Đang mở lại giao dịch thanh toán...');
+    try {
+      const provider = await resolveGatewayForBooking(booking);
+      if (!provider) {
+        toast.error('Hiện không có cổng thanh toán trực tuyến khả dụng.');
+        return;
+      }
+
+      if (provider === 'VNPAY') {
+        const res = await createVNPayPayment(booking.MaPhieuDat);
+        if (!res?.paymentUrl) {
+          throw new Error('VNPay không trả về URL thanh toán.');
+        }
+        toast.dismiss(toastId);
+        window.location.assign(res.paymentUrl);
+        return;
+      }
+
+      const res = await createPayOSPayment(booking.MaPhieuDat);
+      toast.dismiss(toastId);
+      setIsDetailOpen(false);
+      setPayOSData({ ...res, maPhieuDat: booking.MaPhieuDat });
+      setShowPayOSModal(true);
+    } catch (err) {
+      toast.error(getPaymentErrorMessage(err, 'thanh toán'));
+    } finally {
+      toast.dismiss(toastId);
+      setResumingBookingId(null);
+    }
+  };
+
+  const handleOpenCancelPendingConfirm = (maPhieuDat) => {
+    setPendingCancelBookingId(maPhieuDat);
+  };
+
+  const handleConfirmCancelPending = async () => {
+    if (!pendingCancelBookingId || isCancellingPending) return;
+    const targetId = pendingCancelBookingId;
+    setIsCancellingPending(true);
+    const toastId = toast.loading('Đang hủy đơn chờ thanh toán...');
+    try {
+      await cancelBooking(targetId, {});
+      toast.success('Đã hủy đơn chờ thanh toán và nhả ghế.');
+      setPendingCancelBookingId(null);
+      if (isDetailOpen && bookingDetail?.MaPhieuDat === targetId) {
+        setIsDetailOpen(false);
+      }
+      await fetchBookingsAndRefunds(false);
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Không thể hủy đơn chờ thanh toán.'));
+    } finally {
+      toast.dismiss(toastId);
+      setIsCancellingPending(false);
+    }
+  };
+
+  const handleViewRefundsTab = () => {
+    setIsDetailOpen(false);
+    setActiveTab('refunds');
+  };
+
+  const handlePayOSResumeSuccess = async () => {
+    const completedId = payOSData?.maPhieuDat;
+    setShowPayOSModal(false);
+    setPayOSData(null);
+    setActiveTab('upcoming');
+    await fetchBookingsAndRefunds(false);
+    if (completedId) {
+      handleOpenDetail(completedId);
+    }
+  };
+
+  const handlePayOSResumeLatePayment = async () => {
+    await fetchBookingsAndRefunds(false);
+    setActiveTab('refunds');
+  };
+
+  const handlePayOSResumeTimeout = async () => {
+    setShowPayOSModal(false);
+    setPayOSData(null);
+    await fetchBookingsAndRefunds(false);
   };
 
   // ─── Cancel booking ─────────────────────────
@@ -367,8 +503,12 @@ const Profile = () => {
             bookingsError={bookingsError}
             refundRequests={refundRequests}
             now={now}
+            resumingBookingId={resumingBookingId}
             onViewDetail={handleOpenDetail}
             onCancelBooking={handleOpenCancelModal}
+            onResumePayment={handleResumePayment}
+            onCancelPendingBooking={handleOpenCancelPendingConfirm}
+            onViewRefunds={handleViewRefundsTab}
             onReview={openReviewModal}
           />
         )}
@@ -389,10 +529,32 @@ const Profile = () => {
         bookingDetail={bookingDetail}
         refundRequests={refundRequests}
         copiedTicketId={copiedTicketId}
+        resumingBookingId={resumingBookingId}
         onClose={() => setIsDetailOpen(false)}
         onCopyTicketId={handleCopyTicketId}
         onCancelBooking={handleOpenCancelModal}
+        onResumePayment={handleResumePayment}
+        onCancelPendingBooking={handleOpenCancelPendingConfirm}
+        onViewRefunds={handleViewRefundsTab}
       />
+
+      {showPayOSModal && payOSData && (
+        <PayOSModal
+          key={payOSData.maGiaoDich || payOSData.orderCode}
+          isOpen={showPayOSModal}
+          onClose={() => { setShowPayOSModal(false); setPayOSData(null); }}
+          maGiaoDich={payOSData.maGiaoDich}
+          qrCode={payOSData.qrCode}
+          checkoutUrl={payOSData.checkoutUrl}
+          orderCode={payOSData.orderCode}
+          amount={payOSData.amount}
+          expiresAt={payOSData.expiresAt}
+          onSuccess={handlePayOSResumeSuccess}
+          onLatePaymentExit={handlePayOSResumeLatePayment}
+          onCancel={() => { setShowPayOSModal(false); setPayOSData(null); }}
+          onTimeout={handlePayOSResumeTimeout}
+        />
+      )}
 
       {isCancelModalOpen && (
         <CancelBookingModal
@@ -448,6 +610,18 @@ const Profile = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingCancelBookingId)}
+        title="Hủy đơn chờ thanh toán"
+        message="Bạn có chắc chắn muốn hủy đơn đặt vé chưa thanh toán này? Ghế đang giữ sẽ được nhả ngay lập tức."
+        confirmText="Hủy đơn chờ"
+        cancelText="Giữ lại"
+        variant="danger"
+        isLoading={isCancellingPending}
+        onConfirm={handleConfirmCancelPending}
+        onCancel={() => setPendingCancelBookingId(null)}
+      />
 
       <ConfirmDialog
         isOpen={isLogoutConfirmOpen}

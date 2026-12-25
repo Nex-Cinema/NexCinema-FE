@@ -1,4 +1,4 @@
-import { Calendar, MapPin, CreditCard, ExternalLink, X, RotateCcw, MessageSquare } from 'lucide-react';
+import { Calendar, MapPin, CreditCard, ExternalLink, X, RotateCcw, MessageSquare, Clock3 } from 'lucide-react';
 import { assets } from '../../../assets/assets';
 import { formatVND, formatDateTime } from '../../../utils/formatHelper';
 import { formatShowtimeDate, formatShowtimeTime, getShowtimeStartFromBooking } from '../../../utils/showtimeHelper';
@@ -8,7 +8,9 @@ import {
   REFUND_CUTOFF_MINUTES,
   canRequestBookingRefund,
   getLatestRefundForBooking,
+  isPendingBookingExpired,
   isRefundWindowClosed,
+  isResumablePendingBooking,
 } from '../../../utils/refundLifecycleHelper';
 
 /**
@@ -20,8 +22,12 @@ const BookingCard = ({
   now,
   refundRequests,
   activeTab,
+  resumingBookingId,
   onViewDetail,
   onCancelBooking,
+  onResumePayment,
+  onCancelPendingBooking,
+  onViewRefunds,
   onReview,
 }) => {
   const visuals = getMovieVisuals({ TenPhim: booking.Phim?.TenPhim });
@@ -40,6 +46,12 @@ const BookingCard = ({
 
   const canCancel = canRequestBookingRefund(booking, refundReq, showtimeStart, now);
   const refundExpired = isRefundWindowClosed(booking, refundReq, showtimeStart, now);
+  const canResumePending = isResumablePendingBooking(booking, now);
+  const pendingExpired = isPendingBookingExpired(booking, now);
+  const isLatePaymentRefund =
+    (booking.TrangThai === 'HET_HAN' || booking.TrangThai === 'DA_HUY') &&
+    (refundReq?.TrangThai === 'CHO_XU_LY' || refundReq?.TrangThai === 'DA_HOAN');
+  const isResuming = resumingBookingId === booking.MaPhieuDat;
 
   return (
     <div className="glass-effect rounded-2xl border border-neutral-200 p-5 flex flex-col md:flex-row items-center gap-6 hover:border-neutral-300 transition-all">
@@ -97,6 +109,31 @@ const BookingCard = ({
             Mã QR soát vé tạm khóa trong lúc chờ quản trị viên duyệt hoàn tiền.
           </p>
         )}
+        {canResumePending && booking.HetHanLuc && (
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-amber-700 mt-1">
+            <Clock3 size={13} className="shrink-0" />
+            Vui lòng hoàn tất thanh toán trước {formatDateTime(booking.HetHanLuc)}.
+          </p>
+        )}
+        {pendingExpired && !isLatePaymentRefund && (
+          <p className="text-[11px] font-medium text-rose-700 mt-1">
+            Đơn đặt vé đã hết hạn giữ ghế, không thể tiếp tục thanh toán.
+          </p>
+        )}
+        {isLatePaymentRefund && (
+          <p className="text-[11px] font-medium text-amber-700 mt-1">
+            Hệ thống đã ghi nhận thanh toán sau khi hết hạn giữ ghế và tạo yêu cầu hoàn tiền.{' '}
+            {onViewRefunds && (
+              <button
+                type="button"
+                onClick={onViewRefunds}
+                className="underline font-semibold hover:text-amber-900 cursor-pointer"
+              >
+                Xem yêu cầu hoàn tiền
+              </button>
+            )}
+          </p>
+        )}
       </div>
 
       {/* Action buttons */}
@@ -107,6 +144,28 @@ const BookingCard = ({
         >
           <ExternalLink size={14} /><span>Xem chi tiết</span>
         </button>
+
+        {canResumePending && (
+          <>
+            <button
+              type="button"
+              disabled={isResuming}
+              onClick={() => onResumePayment?.(booking)}
+              className="w-full sm:w-auto bg-red-600 hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold px-5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+            >
+              <CreditCard size={14} />
+              <span>{isResuming ? 'Đang mở...' : 'Tiếp tục thanh toán'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={isResuming}
+              onClick={() => onCancelPendingBooking?.(booking.MaPhieuDat)}
+              className="w-full sm:w-auto border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 disabled:cursor-not-allowed text-rose-700 font-bold px-5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+            >
+              <X size={14} /><span>Hủy đơn chờ</span>
+            </button>
+          </>
+        )}
 
         {canCancel && (
           <button

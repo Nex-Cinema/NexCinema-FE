@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Check, Copy, Lock, RotateCcw, X } from 'lucide-react';
+import { Check, Copy, CreditCard, Lock, RotateCcw, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
 import { formatVND, formatDateTime } from '../../../utils/formatHelper';
@@ -9,7 +9,9 @@ import {
   REFUND_CUTOFF_MINUTES,
   canRequestBookingRefund,
   getLatestRefundForBooking,
+  isPendingBookingExpired,
   isRefundWindowClosed,
+  isResumablePendingBooking,
 } from '../../../utils/refundLifecycleHelper';
 
 const BookingDetailModal = ({
@@ -18,9 +20,13 @@ const BookingDetailModal = ({
   bookingDetail,
   refundRequests,
   copiedTicketId,
+  resumingBookingId,
   onClose,
   onCopyTicketId,
   onCancelBooking,
+  onResumePayment,
+  onCancelPendingBooking,
+  onViewRefunds,
 }) => {
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
@@ -64,6 +70,12 @@ const BookingDetailModal = ({
   // Sau khi check-in, quá hạn 60 phút, hoặc đang có yêu cầu hoàn tiền mở/đã duyệt thì không cho gửi yêu cầu mới.
   const detailCanCancel = canRequestBookingRefund(bookingDetail, detailRefundReq, detailShowtimeStart, now);
   const detailRefundExpired = isRefundWindowClosed(bookingDetail, detailRefundReq, detailShowtimeStart, now);
+  const canResumePending = isResumablePendingBooking(bookingDetail, now);
+  const pendingExpired = isPendingBookingExpired(bookingDetail, now);
+  const isLatePaymentRefund =
+    (bookingDetail?.TrangThai === 'HET_HAN' || bookingDetail?.TrangThai === 'DA_HUY') &&
+    (detailRefundReq?.TrangThai === 'CHO_XU_LY' || detailRefundReq?.TrangThai === 'DA_HOAN');
+  const isResuming = resumingBookingId === bookingDetail?.MaPhieuDat;
 
   const tickets = bookingDetail?.ChiTietDatVes || [];
   const showtime = tickets[0]?.SuatChieu;
@@ -219,8 +231,48 @@ const BookingDetailModal = ({
               </aside>
             </div>
 
-            {(detailCanCancel || detailRefundExpired || (isCheckedIn && bookingDetail?.TrangThai === 'DA_THANH_TOAN')) && (
+            {(detailCanCancel || detailRefundExpired || canResumePending || pendingExpired || isLatePaymentRefund || (isCheckedIn && bookingDetail?.TrangThai === 'DA_THANH_TOAN')) && (
               <footer className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-neutral-200 pt-5">
+                {canResumePending && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isResuming}
+                      onClick={() => onCancelPendingBooking?.(bookingDetail.MaPhieuDat)}
+                      className="rounded-xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
+                    >
+                      <X size={15} className="mr-2 inline" />Hủy đơn chờ
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isResuming}
+                      onClick={() => onResumePayment?.(bookingDetail)}
+                      className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                    >
+                      <CreditCard size={15} className="mr-2 inline" />
+                      {isResuming ? 'Đang mở...' : 'Tiếp tục thanh toán'}
+                    </button>
+                  </>
+                )}
+                {!canResumePending && pendingExpired && !isLatePaymentRefund && (
+                  <p className="text-xs font-medium text-rose-700">
+                    Đơn đặt vé đã hết hạn giữ ghế, không thể tiếp tục thanh toán.
+                  </p>
+                )}
+                {isLatePaymentRefund && (
+                  <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                    <span>Đã ghi nhận thanh toán sau khi hết hạn giữ ghế. Vui lòng theo dõi tiến trình hoàn tiền.</span>
+                    {onViewRefunds && (
+                      <button
+                        type="button"
+                        onClick={onViewRefunds}
+                        className="font-semibold underline hover:text-amber-950"
+                      >
+                        Xem yêu cầu hoàn tiền
+                      </button>
+                    )}
+                  </div>
+                )}
                 {detailCanCancel && (
                   <button
                     type="button"

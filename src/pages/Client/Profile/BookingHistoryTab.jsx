@@ -14,8 +14,12 @@ const BookingHistoryTab = ({
   bookingsError,
   refundRequests,
   now,
+  resumingBookingId,
   onViewDetail,
   onCancelBooking,
+  onResumePayment,
+  onCancelPendingBooking,
+  onViewRefunds,
   onReview,
 }) => {
   const upcomingTickets = bookings.filter(item => {
@@ -54,8 +58,12 @@ const BookingHistoryTab = ({
               now={now}
               refundRequests={refundRequests}
               activeTab={activeTab}
+              resumingBookingId={resumingBookingId}
               onViewDetail={onViewDetail}
               onCancelBooking={onCancelBooking}
+              onResumePayment={onResumePayment}
+              onCancelPendingBooking={onCancelPendingBooking}
+              onViewRefunds={onViewRefunds}
               onReview={onReview}
             />
           ))}
