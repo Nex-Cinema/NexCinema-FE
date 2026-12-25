@@ -1,5 +1,7 @@
 # Cinema Booking System - Frontend
 
+[Hướng dẫn Nex AI, sơ đồ ghế và kiểm thử](docs/NEX_ASSISTANT.md) · [API đặt vé](https://github.com/Nex-Cinema/backend)
+
 ## Giới thiệu
 
 Cinema Booking System / UIT Cinema là phần giao diện người dùng của đồ án nhóm về hệ thống đặt vé xem phim. Repository này chỉ chứa **frontend** được xây dựng bằng React và Vite; backend nằm ở repository riêng và cần được chạy độc lập để các chức năng gọi API hoạt động.
@@ -14,7 +16,7 @@ Cinema Booking System / UIT Cinema là phần giao diện người dùng của �
 | Thành phần | Liên kết |
 | --- | --- |
 | Frontend repository | Repository hiện tại |
-| Backend repository | Cập nhật link backend repository của nhóm |
+| Backend repository | [Nex-Cinema/backend](https://github.com/Nex-Cinema/backend) |
 
 ## Công nghệ sử dụng
 
@@ -158,7 +160,7 @@ docs: update frontend README
 - API prefix mặc định: `http://localhost:5000/api/v1`.
 - Thanh toán trực tuyến hỗ trợ PayOS và VNPay Sandbox dành cho demo/tích hợp.
 - QR vé dùng `QRPayload` của phiếu đặt do backend trả về; frontend không tự tạo mã thay thế khi field này thiếu.
-- Frontend có thể dùng visual movie assets cục bộ làm fallback nếu URL poster/backdrop/trailer từ backend bị thiếu hoặc lỗi.
+- Ảnh trong danh mục rạp luôn được ưu tiên. [Ảnh mẫu tùy chọn](docs/NEX_ASSISTANT.md#ảnh-phim-và-bản-xem-thử) chỉ phục vụ phát triển cục bộ.
 - Dự án phục vụ mục đích học thuật/đồ án nhóm, không nên xem là hệ thống production-ready.
 
 ## Thành viên / Liên hệ
