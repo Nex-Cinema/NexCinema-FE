@@ -9,6 +9,7 @@ let server;
 let axiosClient;
 let refundHelper;
 let BookingCard;
+let BookingDetailModal;
 
 const makeStorage = (initial = {}) => {
   const store = new Map(Object.entries(initial));
@@ -33,6 +34,7 @@ before(async () => {
   axiosClient = (await server.ssrLoadModule('/src/api/axiosClient.js')).default;
   refundHelper = await server.ssrLoadModule('/src/utils/refundLifecycleHelper.js');
   BookingCard = (await server.ssrLoadModule('/src/pages/Client/Profile/BookingCard.jsx')).default;
+  BookingDetailModal = (await server.ssrLoadModule('/src/pages/Client/Profile/BookingDetailModal.jsx')).default;
 });
 
 beforeEach(() => {
@@ -154,11 +156,16 @@ test('refundLifecycleHelper classifies resumable and expired CHO_THANH_TOAN book
   assert.equal(refundHelper.isResumablePendingBooking(almostExpiredPending, now), false);
   assert.equal(refundHelper.isResumablePendingBooking(expiredPending, now), false);
 
+  assert.equal(refundHelper.canCancelPendingBooking(validPending, now, showtimeIn2Hours), true);
+  assert.equal(refundHelper.canCancelPendingBooking(almostExpiredPending, now, showtimeIn2Hours), true);
+  assert.equal(refundHelper.canCancelPendingBooking(expiredPending, now, showtimeIn2Hours), false);
+
   assert.equal(refundHelper.isPendingBookingExpired(expiredPending, now), true);
   assert.equal(refundHelper.isPendingBookingExpired({ TrangThai: 'HET_HAN' }, now), true);
   assert.equal(refundHelper.isPendingBookingExpired(validPending, now), false);
 
   assert.equal(refundHelper.isUpcomingBooking(validPending, showtimeIn2Hours, now), true);
+  assert.equal(refundHelper.isUpcomingBooking(almostExpiredPending, showtimeIn2Hours, now), true);
   assert.equal(refundHelper.isUpcomingBooking(expiredPending, showtimeIn2Hours, now), false);
 });
 
@@ -262,6 +269,58 @@ test('BookingCard renders resume/cancel actions and expired/late-payment notices
     onViewRefunds() {},
   }));
   assert.match(completedLateHtml, /đã hoàn tiền cho khoản thanh toán phát sinh sau khi hết hạn giữ ghế/i);
+
+  // REV-04: < 30s remaining must hide "Tiếp tục thanh toán" but KEEP "Hủy đơn chờ"
+  const closingSoonBooking = {
+    ...baseBooking,
+    TrangThai: 'CHO_THANH_TOAN',
+    HetHanLuc: '2026-12-25T10:00:15.000Z',
+  };
+  const closingSoonCardHtml = renderToStaticMarkup(createElement(BookingCard, {
+    booking: closingSoonBooking,
+    now,
+    refundRequests: [],
+    activeTab: 'upcoming',
+    onViewDetail() {},
+    onResumePayment() {},
+    onCancelPendingBooking() {},
+  }));
+  assert.doesNotMatch(closingSoonCardHtml, /Tiếp tục thanh toán/);
+  assert.match(closingSoonCardHtml, /Hủy đơn chờ/);
+  assert.match(closingSoonCardHtml, /sắp kết thúc/i);
+
+  const closingSoonModalHtml = renderToStaticMarkup(createElement(BookingDetailModal, {
+    isOpen: true,
+    detailLoading: false,
+    bookingDetail: {
+      ...closingSoonBooking,
+      NgayTao: '2026-12-25T09:50:15.000Z',
+      ChiTietDatVes: [
+        {
+          MaChiTietDat: 'ct-1',
+          GiaVe: 85000,
+          Ghe: { TenGhe: 'A1', SucChua: 1 },
+          SuatChieu: {
+            NgayChieu: '2026-12-26T00:00:00.000Z',
+            GioChieu: '1970-01-01T19:00:00.000Z',
+            Phim: { TenPhim: 'Dune' },
+            PhongChieu: { TenPhong: 'Phòng 01' },
+          },
+        },
+      ],
+      GiaoDichs: [],
+    },
+    refundRequests: [],
+    copiedTicketId: '',
+    now,
+    onClose() {},
+    onCopyTicketId() {},
+    onCancelBooking() {},
+    onResumePayment() {},
+    onCancelPendingBooking() {},
+  }));
+  assert.doesNotMatch(closingSoonModalHtml, /Tiếp tục thanh toán/);
+  assert.match(closingSoonModalHtml, /Hủy đơn chờ/);
 });
 
 test('axiosClient skips refresh on /auth/login and marks queued 401 requests with _retry (NC-10)', async () => {

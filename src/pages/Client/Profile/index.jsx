@@ -98,8 +98,17 @@ const Profile = () => {
   const [pendingCancelBookingId, setPendingCancelBookingId] = useState(null);
   const [isCancellingPending, setIsCancellingPending] = useState(false);
 
-  // ─── Computed ──────────────────────────────
-  const now = new Date();
+  // ─── Computed & live clock (REV-05) ─────────
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const shouldTick = activeTab === 'upcoming' || activeTab === 'past' || isDetailOpen;
+    if (!shouldTick) return undefined;
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [activeTab, isDetailOpen]);
 
   const upcomingTickets = bookings.filter(item => {
     const s = getShowtimeStartFromBooking(item);
@@ -530,6 +539,7 @@ const Profile = () => {
         refundRequests={refundRequests}
         copiedTicketId={copiedTicketId}
         resumingBookingId={resumingBookingId}
+        now={now}
         onClose={() => setIsDetailOpen(false)}
         onCopyTicketId={handleCopyTicketId}
         onCancelBooking={handleOpenCancelModal}

@@ -6,6 +6,7 @@ import { getBookingStatusLabel, getRefundStatusLabel } from '../../../utils/stat
 import { getMovieVisuals } from '../../../utils/visualHelper';
 import {
   REFUND_CUTOFF_MINUTES,
+  canCancelPendingBooking,
   canRequestBookingRefund,
   getLatestRefundForBooking,
   isLatePaymentRefundBooking,
@@ -49,6 +50,7 @@ const BookingCard = ({
   const canCancel = canRequestBookingRefund(booking, refundReq, showtimeStart, now);
   const refundExpired = isRefundWindowClosed(booking, refundReq, showtimeStart, now);
   const canResumePending = isResumablePendingBooking(booking, now);
+  const canCancelPending = canCancelPendingBooking(booking, now, showtimeStart);
   const pendingClosingSoon = isPendingBookingClosingSoon(booking, now);
   const pendingExpired = isPendingBookingExpired(booking, now);
   const isLatePaymentRefund = isLatePaymentRefundBooking(booking, refundReq);
@@ -154,25 +156,29 @@ const BookingCard = ({
           <ExternalLink size={14} /><span>Xem chi tiết</span>
         </button>
 
-        {canResumePending && (
+        {(canResumePending || canCancelPending) && (
           <>
-            <button
-              type="button"
-              disabled={isResuming}
-              onClick={() => onResumePayment?.(booking)}
-              className="w-full sm:w-auto bg-red-600 hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold px-5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-            >
-              <CreditCard size={14} />
-              <span>{isResuming ? 'Đang mở...' : 'Tiếp tục thanh toán'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={isResuming}
-              onClick={() => onCancelPendingBooking?.(booking.MaPhieuDat)}
-              className="w-full sm:w-auto border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 disabled:cursor-not-allowed text-rose-700 font-bold px-5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-            >
-              <X size={14} /><span>Hủy đơn chờ</span>
-            </button>
+            {canResumePending && (
+              <button
+                type="button"
+                disabled={isResuming}
+                onClick={() => onResumePayment?.(booking)}
+                className="w-full sm:w-auto bg-red-600 hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold px-5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+              >
+                <CreditCard size={14} />
+                <span>{isResuming ? 'Đang mở...' : 'Tiếp tục thanh toán'}</span>
+              </button>
+            )}
+            {canCancelPending && (
+              <button
+                type="button"
+                disabled={isResuming}
+                onClick={() => onCancelPendingBooking?.(booking.MaPhieuDat)}
+                className="w-full sm:w-auto border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 disabled:cursor-not-allowed text-rose-700 font-bold px-5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+              >
+                <X size={14} /><span>Hủy đơn chờ</span>
+              </button>
+            )}
           </>
         )}
 

@@ -7,6 +7,7 @@ import { formatShowtimeDate, formatShowtimeTime, getShowtimeStartFromBooking } f
 import { getBookingStatusLabel, getTransactionStatusLabel, getRefundStatusLabel } from '../../../utils/statusHelper';
 import {
   REFUND_CUTOFF_MINUTES,
+  canCancelPendingBooking,
   canRequestBookingRefund,
   getLatestRefundForBooking,
   isLatePaymentRefundBooking,
@@ -23,6 +24,7 @@ const BookingDetailModal = ({
   refundRequests,
   copiedTicketId,
   resumingBookingId,
+  now: nowProp,
   onClose,
   onCopyTicketId,
   onCancelBooking,
@@ -57,7 +59,7 @@ const BookingDetailModal = ({
 
   if (!isOpen) return null;
 
-  const now = new Date();
+  const now = nowProp instanceof Date ? nowProp : new Date();
   const isCheckedIn = Boolean(bookingDetail?.DaCheckIn);
   const checkInTime = bookingDetail?.ThoiGianCheckIn ? formatDateTime(bookingDetail.ThoiGianCheckIn) : null;
   const qrPayload = bookingDetail?.QRPayload;
@@ -73,6 +75,7 @@ const BookingDetailModal = ({
   const detailCanCancel = canRequestBookingRefund(bookingDetail, detailRefundReq, detailShowtimeStart, now);
   const detailRefundExpired = isRefundWindowClosed(bookingDetail, detailRefundReq, detailShowtimeStart, now);
   const canResumePending = isResumablePendingBooking(bookingDetail, now);
+  const canCancelPending = canCancelPendingBooking(bookingDetail, now, detailShowtimeStart);
   const pendingClosingSoon = isPendingBookingClosingSoon(bookingDetail, now);
   const pendingExpired = isPendingBookingExpired(bookingDetail, now);
   const isLatePaymentRefund = isLatePaymentRefundBooking(bookingDetail, detailRefundReq);
@@ -233,32 +236,36 @@ const BookingDetailModal = ({
               </aside>
             </div>
 
-            {(detailCanCancel || detailRefundExpired || canResumePending || pendingClosingSoon || pendingExpired || isLatePaymentRefund || (isCheckedIn && bookingDetail?.TrangThai === 'DA_THANH_TOAN')) && (
+            {(detailCanCancel || detailRefundExpired || canResumePending || canCancelPending || pendingClosingSoon || pendingExpired || isLatePaymentRefund || (isCheckedIn && bookingDetail?.TrangThai === 'DA_THANH_TOAN')) && (
               <footer className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-neutral-200 pt-5">
-                {canResumePending && (
+                {(canResumePending || canCancelPending) && (
                   <>
                     {bookingDetail?.HetHanLuc && (
                       <p className="mr-auto text-xs font-medium text-amber-700">
                         Hạn giữ ghế: {formatDateTime(bookingDetail.HetHanLuc)}
                       </p>
                     )}
-                    <button
-                      type="button"
-                      disabled={isResuming}
-                      onClick={() => onCancelPendingBooking?.(bookingDetail.MaPhieuDat)}
-                      className="rounded-xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
-                    >
-                      <X size={15} className="mr-2 inline" />Hủy đơn chờ
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isResuming}
-                      onClick={() => onResumePayment?.(bookingDetail)}
-                      className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
-                    >
-                      <CreditCard size={15} className="mr-2 inline" />
-                      {isResuming ? 'Đang mở...' : 'Tiếp tục thanh toán'}
-                    </button>
+                    {canCancelPending && (
+                      <button
+                        type="button"
+                        disabled={isResuming}
+                        onClick={() => onCancelPendingBooking?.(bookingDetail.MaPhieuDat)}
+                        className="rounded-xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
+                      >
+                        <X size={15} className="mr-2 inline" />Hủy đơn chờ
+                      </button>
+                    )}
+                    {canResumePending && (
+                      <button
+                        type="button"
+                        disabled={isResuming}
+                        onClick={() => onResumePayment?.(bookingDetail)}
+                        className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                      >
+                        <CreditCard size={15} className="mr-2 inline" />
+                        {isResuming ? 'Đang mở...' : 'Tiếp tục thanh toán'}
+                      </button>
+                    )}
                   </>
                 )}
                 {!canResumePending && pendingClosingSoon && !isLatePaymentRefund && (

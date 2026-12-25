@@ -61,13 +61,31 @@ export const isLatePaymentRefundBooking = (booking, refundReq) => {
 };
 
 /**
+ * Xác định đơn CHO_THANH_TOAN còn có thể hủy hay không (bao gồm cả khi còn dưới 30 giây).
+ */
+export const canCancelPendingBooking = (booking, now = new Date(), showtimeStart = null) => {
+  if (!booking || booking.TrangThai !== 'CHO_THANH_TOAN') return false;
+  if (booking.DaCheckIn) return false;
+  const nowMs = toTimeMs(now);
+  if (booking.HetHanLuc) {
+    const expiresMs = toTimeMs(booking.HetHanLuc);
+    if (expiresMs > 0 && expiresMs <= nowMs) return false;
+  }
+  if (showtimeStart) {
+    const startMs = toTimeMs(showtimeStart);
+    if (startMs > 0 && startMs <= nowMs) return false;
+  }
+  return true;
+};
+
+/**
  * Xác định phiếu đặt vé có thuộc tab "Vé sắp xem" hay không.
- * Giữ vé sắp chiếu đang chờ duyệt hoàn tiền (CHO_HOAN_TIEN) hoặc đơn chờ còn hạn (CHO_THANH_TOAN) ở tab này để khách dễ theo dõi.
+ * Giữ vé sắp chiếu đang chờ duyệt hoàn tiền (CHO_HOAN_TIEN) hoặc đơn chờ chưa hết hạn (CHO_THANH_TOAN, kể cả < 30 giây) ở tab này để khách dễ theo dõi và hủy.
  */
 export const isUpcomingBooking = (booking, showtimeStart, now = new Date()) => {
   if (!booking) return false;
   const isTrackedStatus = UPCOMING_BOOKING_STATUSES.has(booking.TrangThai);
-  const isPendingActive = isResumablePendingBooking(booking, now);
+  const isPendingActive = canCancelPendingBooking(booking, now, showtimeStart);
   if (!isTrackedStatus && !isPendingActive) return false;
   const startMs = toTimeMs(showtimeStart);
   const nowMs = toTimeMs(now);
