@@ -99,7 +99,7 @@ const BookingFlow = ({
 
   // stage === 'seat'
   return (
-    <div className="mx-auto flex h-[calc(100dvh-4.5rem)] w-full max-w-[1280px] flex-col overflow-hidden px-4 py-3 sm:px-6">
+    <div className="mx-auto flex w-full max-w-[1280px] flex-col px-4 pb-6 pt-3 sm:px-6">
       <BookingStepper current={2} compact />
       <SeatSelection
         movie={movie}

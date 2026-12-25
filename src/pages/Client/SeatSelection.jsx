@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Box, ChevronLeft, ChevronRight, Clock, Grid2x2, MonitorPlay, X } from 'lucide-react';
+import { AlertTriangle, Box, ChevronLeft, ChevronRight, Clock, Grid2x2, MonitorPlay, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSeatMap, holdSeats } from '../../api/bookingApi';
 import { CinemaSeat, SeatLegend } from '../../components/Seats/SeatVisuals';
@@ -13,6 +13,13 @@ import { formatVND } from '../../utils/formatHelper';
 import { DEFAULT_HOLD_SECONDS } from '../../utils/paymentFlowHelper';
 import { isAislePosition, parseSeatMapStructure } from '../../utils/seatMapHelper';
 import { getSeat3DId } from '../../utils/seatMap3DHelper';
+import {
+  canAddSeatWithinCapacity,
+  findSingleSeatGapViolations,
+  getSeatCapacity,
+  getSelectedCapacity,
+  MAX_CAPACITY_PER_BOOKING,
+} from '../../utils/seatSelectionRules';
 
 const SeatMap3D = lazy(() => import('../../components/Seats/SeatMap3D'));
 
@@ -23,8 +30,6 @@ const getSeatState = (seat) => {
   return 'locked';
 };
 
-const getSeatCapacity = (seat) => Math.max(1, Number(seat?.SucChua) || 1);
-
 const filterSelectableSeats = (currentSeats, seatMapResult) => {
   const validIds = new Set(
     (seatMapResult?.Ghe || [])
@@ -34,7 +39,7 @@ const filterSelectableSeats = (currentSeats, seatMapResult) => {
   return currentSeats.filter((seat) => validIds.has(seat.MaGheSuatChieu));
 };
 
-const SeatMap = ({ data, selectedSeats, onSeatClick }) => {
+const SeatMap = ({ data, selectedSeats, invalidSeatKeys, onSeatClick }) => {
   const { rows, totalColumns, structure } = useMemo(() => {
     if (!data) return { rows: [], totalColumns: 0, structure: null };
     const grouped = data.Ghe.reduce((result, seat) => {
@@ -74,8 +79,9 @@ const SeatMap = ({ data, selectedSeats, onSeatClick }) => {
               const state = getSeatState(seat);
               const seatKey = getSeat3DId(seat, rowName, columnIndex + 1);
               const selected = Boolean(seat.MaGheSuatChieu) && selectedSeats.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu);
-              const statusNote = state === 'locked' ? ' · Đang bảo trì' : '';
-              return <CinemaSeat key={seatKey} label={seat.TenGhe} typeName={seat.TenLoaiGhe} state={state} selected={selected} disabled={state !== 'available'} onClick={() => onSeatClick(seat)} title={`${seat.TenGhe} · ${seat.TenLoaiGhe} · ${getSeatCapacity(seat)} người · ${seat.GiaVeTinhToan.toLocaleString('vi-VN')} đ${statusNote}`} />;
+              const isGapWarning = Boolean(seat.MaGheSuatChieu) && invalidSeatKeys?.has(seat.MaGheSuatChieu);
+              const statusNote = state === 'locked' ? ' · Đang bảo trì' : isGapWarning ? ' · Không được để trống lẻ' : '';
+              return <CinemaSeat key={seatKey} label={seat.TenGhe} typeName={seat.TenLoaiGhe} state={state} selected={selected} warning={isGapWarning} disabled={state !== 'available'} onClick={() => onSeatClick(seat)} title={`${seat.TenGhe} · ${seat.TenLoaiGhe} · ${getSeatCapacity(seat)} người · ${seat.GiaVeTinhToan.toLocaleString('vi-VN')} đ${statusNote}`} />;
             })}
             <span className="w-8 text-center font-mono text-[11px] font-black text-slate-400">{rowName}</span>
           </div>
@@ -108,7 +114,12 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
   const effectiveLoadError = showtimeId ? loadError : missingShowtimeError;
   const showLoading = Boolean(showtimeId) && isLoading;
   const totalAmount = selectedSeats.reduce((total, seat) => total + seat.GiaVeTinhToan, 0);
-  const selectedCapacity = selectedSeats.reduce((total, seat) => total + getSeatCapacity(seat), 0);
+  const selectedCapacity = getSelectedCapacity(selectedSeats);
+  const gapValidation = useMemo(
+    () => findSingleSeatGapViolations(seatMapData, selectedSeats),
+    [seatMapData, selectedSeats],
+  );
+  const exceedsCapacity = selectedCapacity > MAX_CAPACITY_PER_BOOKING;
   const parsedHoldMinutes = Number(seatMapData?.ThoiGianGiuGhePhut);
   const holdDurationMinutes = Number.isFinite(parsedHoldMinutes) && parsedHoldMinutes > 0
     ? parsedHoldMinutes
@@ -171,9 +182,19 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
 
   const handleSeatClick = useCallback((seat) => {
     if (seat?.TrangThai !== 'TRONG' || !seat?.MaGheSuatChieu) return;
-    setSelectedSeats((current) => current.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu)
-      ? current.filter((item) => item.MaGheSuatChieu !== seat.MaGheSuatChieu)
-      : [...current, seat]);
+    const current = selectedSeatsRef.current;
+    const alreadySelected = current.some((item) => item.MaGheSuatChieu === seat.MaGheSuatChieu);
+    if (alreadySelected) {
+      setSelectedSeats(current.filter((item) => item.MaGheSuatChieu !== seat.MaGheSuatChieu));
+      return;
+    }
+
+    const capacityCheck = canAddSeatWithinCapacity(current, seat, MAX_CAPACITY_PER_BOOKING);
+    if (!capacityCheck.allowed) {
+      toast.error(capacityCheck.message);
+      return;
+    }
+    setSelectedSeats([...current, seat]);
   }, []);
 
   const handleRemoveSeat = useCallback((seatId) => {
@@ -192,6 +213,14 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
 
   const handleConfirm = async () => {
     if (!selectedSeats.length) return;
+    if (exceedsCapacity) {
+      toast.error(`Mỗi lần đặt chỉ được chọn tối đa ${MAX_CAPACITY_PER_BOOKING} chỗ ngồi (ghế đôi tính 2 chỗ).`);
+      return;
+    }
+    if (!gapValidation.isValid) {
+      toast.error(gapValidation.message);
+      return;
+    }
     if (!localStorage.getItem('accessToken')) {
       toast.error('Vui lòng đăng nhập tài khoản khách hàng để thực hiện đặt vé!');
       navigate('/login', { state: { from: `/movie/${currentSlot?.MaPhim}` } });
@@ -226,11 +255,16 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
   };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-[210px_minmax(0,1fr)] lg:overflow-hidden">
-      <aside className="flex min-h-fit flex-col overflow-visible rounded-2xl bg-white p-3.5 text-left shadow-sm ring-1 ring-black/5 lg:min-h-0 lg:overflow-hidden">
+    <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[210px_minmax(0,1fr)]">
+      <aside className="flex flex-col rounded-2xl bg-white p-3.5 text-left shadow-sm ring-1 ring-black/5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
         <button onClick={onBack} className="mb-3 flex items-center gap-1 text-xs font-semibold text-neutral-500 transition-colors hover:text-neutral-950"><ChevronLeft size={15} /> Quay lại chi tiết</button>
-        <div className="mb-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-xs font-semibold text-neutral-600">
-          <Clock size={15} className="text-(--client-primary)" /><span className="flex-1">Hạn thanh toán</span><strong className="rounded-full bg-white px-2 py-1 text-[10px] text-(--client-primary)">{showLoading && !seatMapData ? '…' : `${holdDurationMinutes} phút`}</strong>
+        <div className="mb-3 rounded-xl bg-red-50 px-3 py-2.5 text-xs font-semibold text-neutral-600">
+          <div className="flex items-center gap-2">
+            <Clock size={15} className="shrink-0 text-(--client-primary)" />
+            <span className="flex-1">Giữ ghế</span>
+            <strong className="rounded-full bg-white px-2 py-0.5 text-[10px] text-(--client-primary)">{showLoading && !seatMapData ? '…' : `${holdDurationMinutes} phút`}</strong>
+          </div>
+          <p className="mt-1 pl-6 text-[10px] font-medium text-neutral-500">Bắt đầu đếm khi bấm Tiếp tục</p>
         </div>
         <p className="mb-2 text-[10px] font-bold uppercase tracking-[.14em] text-neutral-500">Chọn suất chiếu</p>
         <div className="min-h-0 space-y-2 overflow-y-auto pr-1">
@@ -242,8 +276,8 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
         </div>
       </aside>
 
-      <section className="grid min-h-[640px] grid-rows-[auto_auto_minmax(420px,1fr)_auto] overflow-hidden rounded-[26px] bg-white p-3 shadow-[0_18px_55px_rgba(23,23,23,.08)] ring-1 ring-black/5 lg:min-h-0 lg:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <section className="flex flex-col rounded-[26px] bg-white px-3 pt-3 shadow-[0_18px_55px_rgba(23,23,23,.08)] ring-1 ring-black/5 lg:px-4 lg:pt-4">
+        <div className="flex shrink-0 flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[9px] font-bold uppercase tracking-[.2em] text-(--client-primary)">Bước 02</span>
@@ -279,8 +313,8 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
             <div className="text-right text-xs text-neutral-500"><strong className="block text-sm text-neutral-950">{formatTime(currentSlot?.GioChieu || currentSlot?.time)}</strong>{seatMapData?.SoDoGhe && <span>{seatMapData.SoDoGhe.TongHang} hàng · {seatMapData.SoDoGhe.TongCot} cột</span>}</div>
           </div>
         </div>
-        <SeatLegend className="border-b border-neutral-100 py-2" />
-        <div className={`flex min-h-0 flex-col py-2 ${viewMode === '3d' && !webglUnavailable ? 'overflow-hidden' : 'overflow-auto custom-scrollbar'}`}>
+        <SeatLegend className="shrink-0 border-b border-neutral-100 py-2" />
+        <div className={`flex flex-col py-3 ${viewMode === '3d' && !webglUnavailable ? 'h-[clamp(440px,64dvh,640px)] min-h-[440px] overflow-hidden' : 'min-h-[380px] overflow-x-auto custom-scrollbar'}`}>
           {showLoading ? (
             <div className="grid h-full min-h-48 place-items-center text-center"><div><span className="mx-auto block size-8 animate-spin rounded-full border-2 border-red-100 border-t-(--client-primary)" /><p className="mt-3 text-xs font-semibold text-neutral-500">Đang tải sơ đồ ghế…</p></div></div>
           ) : effectiveLoadError ? (
@@ -309,46 +343,57 @@ const SeatSelection = ({ movie, availableSlots, selectedSlotIndex, setSelectedSl
                   <div className="flex items-center gap-2 rounded-full bg-red-50 px-4 py-2 text-[9px] font-black uppercase tracking-[.18em] text-(--client-primary)"><MonitorPlay size={14} /> Màn hình</div>
                   <span className="h-px flex-1 bg-gradient-to-l from-transparent to-red-200" />
                 </div>
-                <SeatMap data={seatMapData} selectedSeats={selectedSeats} onSeatClick={handleSeatClick} />
+                <SeatMap data={seatMapData} selectedSeats={selectedSeats} invalidSeatKeys={gapValidation.invalidSeatKeys} onSeatClick={handleSeatClick} />
               </div>
             </div>
           )}
         </div>
-        <div className="grid items-center gap-3 border-t border-neutral-100 pt-3 sm:grid-cols-[1fr_auto]">
-          <div className="grid min-w-0 grid-cols-1 gap-3 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-            <div><span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Suất chiếu</span><strong className="text-neutral-950">{formatTime(currentSlot?.GioChieu || currentSlot?.time)}</strong></div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Ghế đã chọn ({selectedCapacity} người)</span>
-                {selectedSeats.length > 1 && (
-                  <button type="button" onClick={handleClearSeats} className="text-[10px] font-semibold text-neutral-500 underline-offset-2 hover:text-(--client-primary) hover:underline">Bỏ chọn tất cả</button>
+        <div className="sticky bottom-0 z-20 -mx-3 rounded-b-[26px] border-t border-neutral-100 bg-white/95 px-3 pb-3 pt-2.5 shadow-[0_-10px_28px_rgba(23,23,23,0.08)] backdrop-blur-md lg:-mx-4 lg:px-4 lg:pb-4">
+          {!gapValidation.isValid && (
+            <div role="alert" className="absolute inset-x-3 bottom-full mb-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/95 px-3 py-2 text-xs text-amber-800 shadow-[0_8px_24px_rgba(23,23,23,0.12)] backdrop-blur-sm lg:inset-x-4">
+              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600" />
+              <div className="min-w-0">
+                <strong className="font-bold">{gapValidation.message}</strong>
+                <span className="ml-1 font-medium text-amber-700">Vui lòng chọn thêm hoặc bỏ bớt ghế để không để trống 1 ghế lẻ.</span>
+              </div>
+            </div>
+          )}
+          <div className="grid items-center gap-3 sm:grid-cols-[1fr_auto]">
+            <div className="grid min-w-0 grid-cols-1 gap-3 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+              <div><span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Suất chiếu</span><strong className="text-neutral-950">{formatTime(currentSlot?.GioChieu || currentSlot?.time)}</strong></div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Ghế đã chọn ({selectedCapacity}/{MAX_CAPACITY_PER_BOOKING} người)</span>
+                  {selectedSeats.length > 1 && (
+                    <button type="button" onClick={handleClearSeats} className="text-[10px] font-semibold text-neutral-500 underline-offset-2 hover:text-(--client-primary) hover:underline">Bỏ chọn tất cả</button>
+                  )}
+                </div>
+                {selectedSeats.length ? (
+                  <div className="mt-1 flex max-h-14 flex-wrap items-center gap-1.5 overflow-y-auto pr-1">
+                    {selectedSeats.map((seat) => (
+                      <button
+                        key={seat.MaGheSuatChieu}
+                        type="button"
+                        onClick={() => handleRemoveSeat(seat.MaGheSuatChieu)}
+                        title={`Hủy chọn ghế ${seat.TenGhe}`}
+                        aria-label={`Hủy chọn ghế ${seat.TenGhe}`}
+                        className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-(--client-primary) transition hover:bg-(--client-primary) hover:text-white"
+                      >
+                        <span>{seat.TenGhe}</span>
+                        <X size={11} />
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <strong className="block text-neutral-950">Chưa chọn</strong>
                 )}
               </div>
-              {selectedSeats.length ? (
-                <div className="mt-1 flex max-h-14 flex-wrap items-center gap-1.5 overflow-y-auto pr-1">
-                  {selectedSeats.map((seat) => (
-                    <button
-                      key={seat.MaGheSuatChieu}
-                      type="button"
-                      onClick={() => handleRemoveSeat(seat.MaGheSuatChieu)}
-                      title={`Hủy chọn ghế ${seat.TenGhe}`}
-                      aria-label={`Hủy chọn ghế ${seat.TenGhe}`}
-                      className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-(--client-primary) transition hover:bg-(--client-primary) hover:text-white"
-                    >
-                      <span>{seat.TenGhe}</span>
-                      <X size={11} />
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <strong className="block text-neutral-950">Chưa chọn</strong>
-              )}
+              <div><span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Tổng tiền</span><strong className="text-(--client-primary)">{formatVND(totalAmount)}</strong></div>
             </div>
-            <div><span className="block text-[9px] font-bold uppercase tracking-wider text-neutral-400">Tổng tiền</span><strong className="text-(--client-primary)">{formatVND(totalAmount)}</strong></div>
+            <button disabled={!selectedSeats.length || isHolding || !gapValidation.isValid || exceedsCapacity} onClick={handleConfirm} className="group flex h-11 items-center justify-center gap-3 rounded-full bg-(--client-primary) pl-5 pr-2 text-xs font-bold text-white transition-all duration-500 ease-[cubic-bezier(.32,.72,0,1)] enabled:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40">
+              {isHolding ? 'Đang giữ ghế…' : `Tiếp tục (${selectedCapacity})`}<span className="grid size-7 place-items-center rounded-full bg-white/15 transition-transform duration-500 group-hover:translate-x-0.5"><ChevronRight size={15} /></span>
+            </button>
           </div>
-          <button disabled={!selectedSeats.length || isHolding} onClick={handleConfirm} className="group flex h-11 items-center justify-center gap-3 rounded-full bg-(--client-primary) pl-5 pr-2 text-xs font-bold text-white transition-all duration-500 ease-[cubic-bezier(.32,.72,0,1)] enabled:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40">
-            {isHolding ? 'Đang giữ ghế…' : `Tiếp tục (${selectedCapacity})`}<span className="grid size-7 place-items-center rounded-full bg-white/15 transition-transform duration-500 group-hover:translate-x-0.5"><ChevronRight size={15} /></span>
-          </button>
         </div>
       </section>
     </div>
