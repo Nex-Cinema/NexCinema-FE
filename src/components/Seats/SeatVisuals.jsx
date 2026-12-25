@@ -37,7 +37,32 @@ export const CoupleSeatIcon = ({ className = '', strokeClassName = '' }) => (
   </svg>
 );
 
-export const CinemaSeat = ({ label, typeName, state = 'available', selected = false, warning = false, onClick, disabled = false, compact = false, showLabel = true, className = '', title }) => {
+// Reserve the backrest for the seat number. The cushion seam belongs below
+// the text, including on double seats where one ticket spans two columns.
+const FloorChair = ({ couple, tone, state, selected }) => {
+  const w = couple ? 92 : 44;
+  return (
+    <svg className={`absolute inset-0 size-full ${tone.icon}`} viewBox={`0 0 ${w} 44`} fill="currentColor" aria-hidden="true">
+      <g className={tone.stroke} strokeWidth={1.1}>
+        <rect x="6" y="5" width={w - 12} height="32" rx="7.5" />
+        {couple && <path d="M46 5v6m0 17v6" fill="none" />}
+        <rect x="5" y="30" width={w - 10} height="8" rx="3" />
+        <rect x="2" y="17" width="5" height="19" rx="2" />
+        <rect x={w - 7} y="17" width="5" height="19" rx="2" />
+      </g>
+      {selected && <g transform={`translate(${w - 9},8)`}>
+        <circle r="7" fill="var(--client-primary)" stroke="white" strokeWidth="1.5" />
+        <path d="m-3 0 2 2 4-4" fill="none" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </g>}
+      {state !== 'available' && <g transform={`translate(${w - 9},8)`} fill="none" strokeWidth="1.6" strokeLinecap="round">
+        <circle r="7" className={state === 'held' ? 'fill-cyan-800' : 'fill-slate-600'} stroke="white" />
+        <path d={state === 'held' ? 'M0 -3V0L2 2' : 'M-2 -2L2 2M-2 2L2 -2'} stroke="white" />
+      </g>}
+    </svg>
+  );
+};
+
+export const CinemaSeat = ({ floor = false, label, typeName, state = 'available', selected = false, warning = false, onClick, disabled = false, compact = false, showLabel = true, className = '', title, accessibleName }) => {
   const kind = getSeatKind(typeName);
   const tone = selected ? seatStates.selected : seatStates[state] || seatKinds[kind];
   const Icon = kind === 'couple' ? CoupleSeatIcon : SeatIcon;
@@ -51,12 +76,13 @@ export const CinemaSeat = ({ label, typeName, state = 'available', selected = fa
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-label={`Ghế ${label}, ${typeName || 'Thường'}${warning ? ' (đang để trống lẻ)' : ''}`}
+      aria-label={`${accessibleName || `Ghế ${label}, ${typeName || 'Thường'}`}${warning ? ' (đang để trống lẻ)' : ''}`}
       aria-pressed={selected}
       title={title}
       className={`group relative flex shrink-0 select-none items-center justify-center rounded-xl bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626] focus-visible:ring-offset-2 ${dimensions} ${warningRing} ${disabled ? 'cursor-not-allowed' : 'cursor-pointer transition-transform duration-300 ease-[cubic-bezier(.32,.72,0,1)] hover:-translate-y-1'} ${className}`}
     >
-      <Icon className={`absolute inset-0 size-full ${tone.icon}`} strokeClassName={tone.stroke} />
+      {floor ? <FloorChair couple={kind === 'couple'} tone={tone} state={state} selected={selected} />
+        : <Icon className={`absolute inset-0 size-full ${tone.icon}`} strokeClassName={tone.stroke} />}
       {showLabel && <span className={`relative z-10 font-mono text-[9px] font-black tracking-tighter ${tone.text}`}>{label}</span>}
     </button>
   );

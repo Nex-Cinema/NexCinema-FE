@@ -7,10 +7,11 @@ import axiosClient from './axiosClient';
  * @param {AbortSignal} [signal] - Signal để hủy request khi component unmount/đổi suất.
  * @returns {Promise<object>} Sơ đồ ghế đã được axios interceptor unwrap.
  */
-export const getSeatMap = (maSuatChieu, signal) => {
+export const getSeatMap = (maSuatChieu, signal, after) => {
   return axiosClient.get(`/suat-chieu/${maSuatChieu}/ghe`, {
     signal,
-    timeout: 10000,
+    params: Number.isInteger(after) ? { after } : undefined,
+    timeout: Number.isInteger(after) ? 26000 : 10000,
   });
 };
 
@@ -19,11 +20,12 @@ export const getSeatMap = (maSuatChieu, signal) => {
  * @param {string} maSuatChieu 
  * @param {string[]} seatIds 
  */
-export const holdSeats = (maSuatChieu, seatIds) => {
+export const holdSeats = (maSuatChieu, seatIds, expectedTotal, options) => {
   return axiosClient.post('/dat-ve/giu-ghe', {
     MaSuatChieu: maSuatChieu,
     DanhSachMaGheSuatChieu: seatIds,
-  });
+    TongTienDuKien: expectedTotal,
+  }, options);
 };
 
 /**
@@ -31,11 +33,11 @@ export const holdSeats = (maSuatChieu, seatIds) => {
  * @param {string} maSuatChieu 
  * @param {string[]} seatIds 
  */
-export const cancelHeldSeats = (maSuatChieu, seatIds) => {
+export const cancelHeldSeats = (maSuatChieu, seatIds, options) => {
   return axiosClient.post('/dat-ve/huy-giu-ghe', {
     MaSuatChieu: maSuatChieu,
     DanhSachMaGheSuatChieu: seatIds,
-  });
+  }, options);
 };
 
 /**

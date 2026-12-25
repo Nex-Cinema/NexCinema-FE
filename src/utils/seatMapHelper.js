@@ -64,3 +64,15 @@ export const getSeatMapStats = (rows, cols, structure) => {
   for (let row = 0; row < rows; row += 1) for (let col = 0; col < cols; col += 1) if (!isAislePosition(structure, row, col)) availableCells += 1;
   return { units: availableCells - structure.couples.length, capacity: availableCells };
 };
+
+// Physical row labels progress from A through Z, then AA, AB, ...
+const seatLabel = seat => String(seat?.TenGhe ?? seat ?? '').trim().toUpperCase();
+export const getSeatRow = seat => String(seat?._row || seat?.ViTriDay || seatLabel(seat).match(/^[A-Z]+/)?.[0] || '').toUpperCase();
+export const getSeatColumn = seat => {
+  const column = Number(seat?.SoThuTu ?? seat?.ViTriCot);
+  if (Number.isInteger(column) && column > 0) return column;
+  return Number(seatLabel(seat).match(/^[A-Z]+(\d+)/)?.[1]) || 0;
+};
+export const rowNumber = row => [...row].reduce((value, letter) => value * 26 + letter.charCodeAt(0) - 64, 0);
+export const compareRows = (first, second) => rowNumber(first) - rowNumber(second);
+export const compareSeats = (a, b) => compareRows(getSeatRow(a), getSeatRow(b)) || getSeatColumn(a) - getSeatColumn(b);
