@@ -1,126 +1,49 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useRef } from 'react';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatVND } from '../../../utils/formatHelper';
+import { dateLabel, dayMonth } from '../../../utils/cinemaCalendar';
 import { formatShowtimeTime } from '../../../utils/showtimeHelper';
 
-/**
- * ShowtimeSelector — date strip + time-slot grid + "Đặt vé" action button.
- * Pure presentational. Receives all showtime data and callbacks via props.
- *
- * Props:
- *  realDates         – [{ id, dayName, dateNum }]
- *  selectedDateId    – currently selected date string
- *  onSelectDate      – (dateId) => void
- *  availableSlots    – showtime slots for the selected date
- *  selectedSlotIndex – index of the currently selected slot
- *  onSelectSlot      – (index) => void
- *  hasShowtimes      – boolean: any showtimes exist at all
- *  onBook            – () => void  (triggers booking flow)
- */
 const ShowtimeSelector = ({
-  realDates,
-  selectedDateId,
-  onSelectDate,
-  availableSlots,
-  selectedSlotIndex,
-  onSelectSlot,
-  hasShowtimes,
-  onBook,
+  error, retry, realDates, selectedDateId, onSelectDate, availableSlots, selectedSlotIndex, onSelectSlot, hasShowtimes, onBook,
 }) => {
+  const strip = useRef(null);
+  const current = realDates.findIndex(date => date.id === selectedDateId);
+  const move = offset => {
+    const index = current + offset;
+    if (!realDates[index]) return;
+    onSelectDate(realDates[index].id);
+    strip.current.children[index].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+
   return (
-    <section className="flex w-full flex-col gap-8 rounded-2xl border border-neutral-200 bg-white p-6 text-left shadow-sm md:p-8">
-
-      {/* ── Date strip ──────────────────────────────────── */}
-      <div className="flex flex-col gap-4 w-full">
-        <p className="text-sm font-bold uppercase tracking-wider text-neutral-700">Chọn ngày chiếu</p>
-        <div className="flex items-center gap-4">
-          <button className="text-neutral-400 transition-colors hover:text-neutral-900" aria-label="Ngày trước">
-            <ChevronLeft size={24} />
-          </button>
-          <div className="flex gap-3 overflow-x-auto scrollbar-none py-1">
-            {realDates.map((d) => {
-              const isSelected = d.id === selectedDateId;
-              return (
-                <button
-                  key={d.id}
-                  onClick={() => onSelectDate(d.id)}
-                  className={`flex flex-col items-center justify-center w-14 h-16 rounded-xl border transition-all cursor-pointer shrink-0 ${
-                    isSelected
-                      ? 'bg-(--client-primary) border-(--client-primary) text-white font-bold shadow-sm'
-                      : 'border-neutral-200 bg-white text-neutral-500 hover:border-red-300 hover:bg-red-50'
-                  }`}
-                >
-                  <span className="text-[10px] uppercase opacity-70">{d.dayName}</span>
-                  <span className="text-lg font-bold">{d.dateNum}</span>
-                </button>
-              );
-            })}
-            {realDates.length === 0 && (
-              <p className="py-2 text-sm italic text-neutral-500">
-                Hiện tại không có suất chiếu nào khả dụng cho phim này.
-              </p>
-            )}
-          </div>
-          <button className="text-neutral-400 transition-colors hover:text-neutral-900" aria-label="Ngày sau">
-            <ChevronRight size={24} />
-          </button>
-        </div>
+    <section className="detail-times" aria-labelledby="detail-calendar">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="detail-calendar" tabIndex={-1}>Lịch chiếu</h2>
+        {realDates.length > 1 && <div className="flex gap-1">
+          <button type="button" className="icon-control" disabled={current <= 0} onClick={() => move(-1)} aria-label="Ngày trước"><ChevronLeft /></button>
+          <button type="button" className="icon-control" disabled={current >= realDates.length - 1} onClick={() => move(1)} aria-label="Ngày sau"><ChevronRight /></button>
+        </div>}
       </div>
-
-      {/* ── Time-slot grid ───────────────────────────────── */}
-      {realDates.length > 0 && (
-        <div className="flex w-full flex-col gap-4 border-t border-neutral-200 pt-6">
-          <p className="text-sm font-bold uppercase tracking-wider text-neutral-700">
-            Chọn Suất Chiếu &amp; Phòng Chiếu
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-            {availableSlots.map((slot, index) => {
-              const isSelected = index === selectedSlotIndex;
-              return (
-                <button
-                  key={slot.showId || index}
-                  onClick={() => onSelectSlot(index)}
-                  className={`flex flex-col items-center justify-center p-3 rounded-2xl border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-(--client-primary) border-(--client-primary) text-white shadow-sm'
-                      : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-red-300 hover:bg-red-50'
-                  }`}
-                >
-                  <span className="text-lg font-black tracking-wider">{formatShowtimeTime(slot.time)}</span>
-                  <span className="text-[10px] uppercase opacity-80 mt-1 font-bold">
-                    {slot.PhongChieu?.TenPhong || 'Phòng chiếu'}
-                  </span>
-                  <span className={`mt-0.5 text-xs font-semibold ${isSelected ? 'text-red-100' : 'text-emerald-600'}`}>
-                    {formatVND(slot.GiaVeGoc)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+      {error ? <p role="status">Chưa tải được lịch chiếu. <button type="button" className="client-secondary-button" onClick={retry}>Thử lại</button></p>
+        : !hasShowtimes ? <p>Chưa có suất chiếu mở bán cho phim này.</p> : <>
+        <div className="details-days" ref={strip}>
+          {realDates.map(({ id }) => <button key={id} type="button" aria-pressed={id === selectedDateId} onClick={() => onSelectDate(id)}>
+            <span>{dateLabel(id)}</span><strong>{dayMonth(id)}</strong>
+          </button>)}
         </div>
-      )}
-
-      {realDates.length === 0 && (
-        <div className="w-full text-center py-4">
-          <p className="text-sm italic text-neutral-500">Hiện chưa có suất chiếu cho phim này.</p>
+        <div className="details-slots" aria-label="Chọn suất chiếu">
+          {availableSlots.map((slot, index) => <button key={slot.showId} type="button"
+            aria-pressed={index === selectedSlotIndex} onClick={() => onSelectSlot(index)}>
+            <strong>{formatShowtimeTime(slot.time)}</strong><span>{slot.PhongChieu?.TenPhong}</span>
+          </button>)}
         </div>
-      )}
-
-      {realDates.length > 0 && (
-        <p className="mt-1 text-xs italic text-neutral-500">
-          * Giá vé gốc hiển thị trên suất chiếu. Giá ghế cuối cùng đã bao gồm phụ thu loại ghế, phòng chiếu và ngày chiếu.
-        </p>
-      )}
-
-      {/* ── Book button ─────────────────────────────────── */}
-      <div className="flex w-full justify-end border-t border-neutral-200 pt-6">
-        <button
-          disabled={!hasShowtimes}
-          onClick={onBook}
-          className="client-primary-button w-full px-12 py-4 text-base md:w-auto"
-        >
-          {hasShowtimes ? 'ĐẶT VÉ NGAY' : 'CHƯA CÓ SUẤT CHIẾU'}
-        </button>
-      </div>
+        <div className="details-time-action">
+          {selectedSlotIndex < 0 ? <p role="status">Suất đã chọn vừa hết giờ bán. Vui lòng chọn suất khác.</p>
+            : <p>Giá gốc {formatVND(availableSlots[selectedSlotIndex]?.GiaVeGoc)}. Giá cuối cùng tùy loại ghế, phòng và ngày chiếu.</p>}
+          <button type="button" className="client-primary-button" disabled={selectedSlotIndex < 0} onClick={onBook}>Chọn ghế <ArrowRight size={17} /></button>
+        </div>
+      </>}
     </section>
   );
 };

@@ -131,37 +131,44 @@ describe('paymentFlowHelper', () => {
   });
 
   it('PayOSModal, Payment và VNPayReturn có đầy đủ ref guard, rotate key và fallback chi tiết vé', async () => {
-    const [payosModal, paymentPage, vnpayReturn, holdHook] = await Promise.all([
-      readFile(new URL('../src/components/payment/PayOSModal.jsx', import.meta.url), 'utf8'),
-      readFile(new URL('../src/pages/Client/Payment.jsx', import.meta.url), 'utf8'),
-      readFile(new URL('../src/pages/Client/VNPayReturn.jsx', import.meta.url), 'utf8'),
-      readFile(new URL('../src/hooks/customer/useSeatHoldTimer.js', import.meta.url), 'utf8'),
+    const read = file => readFile(new URL('../src/' + file, import.meta.url), 'utf8');
+    const [poller, paymentPage, vnpayReturn, holdHook, seatSelection] = await Promise.all([
+      read('hooks/customer/useCheckout.js'),
+      read('pages/Client/Payment.jsx'),
+      read('pages/Client/VNPayReturn.jsx'),
+      read('hooks/customer/useSeatHoldTimer.js'),
+      read('pages/Client/SeatSelection.jsx'),
     ]);
 
-    assert.match(payosModal, /onSuccessRef/);
-    assert.match(payosModal, /onTimeoutRef/);
-    assert.match(payosModal, /terminalRef/);
-    assert.match(payosModal, /onPaymentConfirmedRef\.current\?\.\(\)/);
-    assert.match(payosModal, /hasValidExpiresAt/);
+    // The order stays mounted behind a minimized QR. It stops on settlement
+    // and makes one final status check on timeout, including in a call.
+    assert.match(poller, /useEffectEvent\(onSettled\)/);
+    assert.match(poller, /if \(!order \|\| terminal\) return/);
+    assert.match(poller, /if \(signal\.aborted\) return/);
+    assert.match(poller, /expired \|\| next === 'failed'/);
+    assert.match(poller, /received\(status, next\)/);
+    assert.match(poller, /remainingQrTime\(order\?\.expiresAt, bookingSeconds\)/);
 
-    assert.match(paymentPage, /submittingRef/);
-    assert.match(paymentPage, /checkoutSession\.method === paymentMethod/);
+    assert.match(paymentPage, /submittingRef\.current/);
+    assert.match(paymentPage, /checkoutAttempt\(checkoutSession\.current,/);
+    assert.match(paymentPage, /attempt\.idempotencyKey/);
+    assert.match(paymentPage, /checkoutSession\.current = null/);
     assert.match(paymentPage, /latePaymentDetected/);
     assert.match(paymentPage, /onSetHoldAutoExpirePaused/);
-
+    assert.match(paymentPage, /onClearHold\?\.\(\);\s*window\.location\.assign/);
+    assert.match(paymentPage, /onPaymentSuccess\(null, \{ MaPhieuDat:/);
     assert.match(vnpayReturn, /requireBookingStatus:\s*true/);
     assert.match(vnpayReturn, /MaPhieuDat:\s*paymentStatus\.maPhieuDat/);
 
     assert.match(holdHook, /setHoldAutoExpirePaused/);
-    assert.match(holdHook, /heldSeatIdsRef\.current = \[\]/);
+    assert.match(holdHook, /paused\.current = false;\s*active\.current = null;\s*setHold\(null\)/);
 
-    const seatSelection = await readFile(new URL('../src/pages/Client/SeatSelection.jsx', import.meta.url), 'utf8');
-    assert.match(seatSelection, /const holdResult = await holdSeats\(showtimeId, seatIds\)/);
-    assert.match(seatSelection, /holdResult\?\.ThoiGianHetHan/);
+    assert.match(seatSelection, /await holdSeats\(showtimeId, ids, total\)/);
+    assert.match(seatSelection, /result\?\.ThoiGianHetHan/);
     assert.match(seatSelection, /ThoiGianGiuGhe/);
-    assert.match(seatSelection, /onConfirmBooking\(selectedSeats, totalAmount, seatIds, showtimeId, holdExpiresAt\)/);
-    assert.match(seatSelection, /seatMapData\?\.ThoiGianGiuGhePhut/);
-    assert.match(seatSelection, /showLoading && !seatMapData/);
+    assert.match(seatSelection, /onConfirmBooking\(selected, total, ids, showtimeId, holdExpiresAt\)/);
+    assert.match(seatSelection, /latest\?\.ThoiGianGiuGhePhut/);
+    assert.match(seatSelection, /!ready \? <Loading/);
     assert.match(seatSelection, /\$\{holdDurationMinutes\} phút/);
     assert.doesNotMatch(seatSelection, />10 phút<\/strong>/);
   });

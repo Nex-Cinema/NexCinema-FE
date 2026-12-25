@@ -20,6 +20,8 @@ const useMovieDetail = (maPhim) => {
   const [ratingSummary, setRatingSummary] = useState({ DiemTrungBinh: 0, SoLuongDanhGia: 0 });
   const [showtimes, setShowtimes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failures, setFailures] = useState({});
+  const [attempt, setAttempt] = useState(0);
 
   // ── Review modal state ────────────────────────────────────────────────────
   const [isReviewOpen, setIsReviewOpen] = useState(false);
@@ -32,28 +34,32 @@ const useMovieDetail = (maPhim) => {
   useEffect(() => {
     if (!maPhim) return;
 
+    let cancelled = false;
     const fetchMovieData = async () => {
       setLoading(true);
       try {
         const [movieRes, reviewsRes, showtimesRes] = await Promise.all([
           getMovieDetail(maPhim),
-          getMovieReviews(maPhim),
-          getMovieShowtimes(maPhim),
+          getMovieReviews(maPhim).catch(() => null),
+          getMovieShowtimes(maPhim).catch(() => null),
         ]);
+        if (cancelled) return;
+        setFailures({ schedule: showtimesRes === null, reviews: reviewsRes === null });
         setRawMovie(movieRes);
         setReviews(reviewsRes?.data || []);
         setRatingSummary(reviewsRes?.ratingSummary || { DiemTrungBinh: 0, SoLuongDanhGia: 0 });
         setShowtimes(showtimesRes || []);
       } catch (err) {
-        console.error('Lỗi khi tải chi tiết phim:', err);
-        toast.error('Không thể tải thông tin bộ phim!');
+        if (cancelled) return;
+        setFailures({ movie: err?.message || 'Chưa tải được thông tin bộ phim.' });
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchMovieData();
-  }, [maPhim]);
+    return () => { cancelled = true; };
+  }, [maPhim, attempt]);
 
   // ── Derived movie object (backward-compatible) ────────────────────────────
   const movie = useMemo(() => {
@@ -64,10 +70,10 @@ const useMovieDetail = (maPhim) => {
       _id: rawMovie.MaPhim,
       id: rawMovie.MaPhim,
       title: rawMovie.TenPhim,
-      poster_path: rawMovie.HinhAnh || visuals.poster,
+      poster_path: visuals.poster,
       backdrop_path: visuals.backdrop,
       release_date: rawMovie.NgayKhoiChieu
-        ? new Date(rawMovie.NgayKhoiChieu).toLocaleDateString('vi-VN')
+        ? new Date(rawMovie.NgayKhoiChieu).toLocaleDateString('vi-VN', { timeZone: 'UTC' })
         : '',
       runtime: rawMovie.ThoiLuong,
       genres: rawMovie.TheLoai
@@ -114,14 +120,13 @@ const useMovieDetail = (maPhim) => {
       setIsReviewOpen(false);
       setComment('');
       setRating(5);
-      // Refresh reviews + movie after submission
-      const [reviewsRes, movieRes] = await Promise.all([
-        getMovieReviews(maPhim),
-        getMovieDetail(maPhim),
-      ]);
-      setReviews(reviewsRes?.data || []);
-      setRatingSummary(reviewsRes?.ratingSummary || { DiemTrungBinh: 0, SoLuongDanhGia: 0 });
-      setRawMovie(movieRes);
+      // A later read failure must never invite a duplicate submission.
+      const reviewsRes = await getMovieReviews(maPhim).catch(() => null);
+      setFailures(current => ({ ...current, reviews: !reviewsRes }));
+      if (reviewsRes) {
+        setReviews(reviewsRes.data || []);
+        setRatingSummary(reviewsRes.ratingSummary || { DiemTrungBinh: 0, SoLuongDanhGia: 0 });
+      }
     } catch (err) {
       console.error('Lỗi khi gửi đánh giá:', err);
       if (err.response?.status === 401 || err.response?.status === 403) {
@@ -144,6 +149,8 @@ const useMovieDetail = (maPhim) => {
     ratingSummary,
     showtimes,
     loading,
+    failures,
+    retry: () => setAttempt(n => n + 1),
     // Review modal state
     isReviewOpen,
     rating,

@@ -1,4 +1,4 @@
-import { isAislePosition, parseSeatMapStructure } from './seatMapHelper';
+import { compareRows, getSeatColumn, getSeatRow, isAislePosition, parseSeatMapStructure } from './seatMapHelper.js';
 
 export const CAMERA_CONSTRAINTS = Object.freeze({
   minAzimuthAngle: -Infinity,
@@ -125,15 +125,15 @@ export const buildSeatMap3DLayout = (data) => {
   }
 
   const grouped = seatsList.reduce((result, seat) => {
-    const row = String(seat.TenGhe || '').charAt(0);
-    const col = Number(seat.SoThuTu || Number.parseInt(String(seat.TenGhe || '').slice(1), 10));
-    if (!row || !Number.isFinite(col)) return result;
+    const row = getSeatRow(seat);
+    const col = getSeatColumn(seat);
+    if (!row || !col) return result;
     result[row] ||= {};
     result[row][col] = seat;
     return result;
   }, {});
 
-  const sortedRows = Object.entries(grouped).sort(([a], [b]) => a.localeCompare(b));
+  const sortedRows = Object.entries(grouped).sort(([a], [b]) => compareRows(a, b));
   const totalRows = sortedRows.length;
   const totalColumns = Math.max(1, Number(data?.SoDoGhe?.TongCot) || 1);
   const structure = safeParseStructure(data?.SoDoGhe?.CauTruc);
@@ -165,7 +165,7 @@ export const buildSeatMap3DLayout = (data) => {
       const colNumber = colIndex + 1;
       const seat = columns[colNumber];
       const coveringSeat = Object.values(columns).find((item) => {
-        const start = Number(item.SoThuTu || Number.parseInt(String(item.TenGhe || '').slice(1), 10));
+        const start = getSeatColumn(item);
         return start < colNumber && start + (Number(item.DoRongCot) || 1) > colNumber;
       });
       if (coveringSeat) continue;

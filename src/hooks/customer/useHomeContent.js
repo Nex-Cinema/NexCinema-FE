@@ -1,70 +1,42 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clientService from '../../services/clientService';
-
-const localDate = () => {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60_000;
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
-};
-
-const isCurrentlyShowing = (movie, today) => {
-  const releaseDate = movie.NgayKhoiChieu ? new Date(movie.NgayKhoiChieu) : null;
-  const endDate = movie.NgayKetThuc ? new Date(movie.NgayKetThuc) : null;
-  return (!releaseDate || releaseDate <= today) && (!endDate || endDate >= today);
-};
-
-const isComingSoon = (movie, today) => movie.NgayKhoiChieu && new Date(movie.NgayKhoiChieu) > today;
+import { shiftDay, upcoming } from '../../utils/cinemaCalendar';
+import useCinemaClock from './useCinemaClock';
 
 const useHomeContent = () => {
   const requestId = useRef(0);
+  const now = useCinemaClock();
+  const today = now.slice(0, 10);
   const [state, setState] = useState({
-    nowShowing: [],
-    comingSoon: [],
-    showtimes: [],
-    isLoading: true,
-    error: null,
+    nowShowing: [], comingSoon: [], schedule: [], isLoading: true, error: null,
   });
-
   const load = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    setState((current) => ({ ...current, isLoading: true, error: null }));
-    const today = localDate();
-    const todayStart = new Date(`${today}T00:00:00`);
-
-    const [nowResult, soonResult, showtimeResult] = await Promise.allSettled([
-      clientService.getMovies({ denNgayKhoiChieu: today, limit: 30 }),
-      clientService.getMovies({ tuNgayKhoiChieu: today, limit: 30 }),
-      clientService.getShowtimes(null, today),
+    setState(current => ({ ...current, isLoading: current.isLoading || Boolean(current.error), error: null, refreshing: true }));
+    const [current, soon, schedule] = await Promise.allSettled([
+      clientService.getMovies({ denNgayKhoiChieu: today, conChieuTuNgay: today, limit: 30 }),
+      clientService.getMovies({ tuNgayKhoiChieu: shiftDay(today, 1), limit: 30 }),
+      clientService.getShowtimes(),
     ]);
-
     if (currentRequest !== requestId.current) return;
-    const nowShowing = nowResult.status === 'fulfilled'
-      ? nowResult.value.filter((movie) => isCurrentlyShowing(movie, todayStart))
-      : [];
-    const comingSoon = soonResult.status === 'fulfilled'
-      ? soonResult.value.filter((movie) => isComingSoon(movie, todayStart))
-      : [];
-    const showtimes = showtimeResult.status === 'fulfilled' ? showtimeResult.value : [];
-    const hasMovieError = nowResult.status === 'rejected' && soonResult.status === 'rejected';
-
+    const currentError = current.status === 'rejected';
+    const upcomingError = soon.status === 'rejected';
     setState({
-      nowShowing,
-      comingSoon,
-      showtimes,
-      isLoading: false,
-      error: hasMovieError ? 'Không thể tải danh sách phim. Vui lòng thử lại.' : null,
+      nowShowing: currentError ? [] : current.value.filter(movie =>
+        !movie.NgayKetThuc || movie.NgayKetThuc.slice(0, 10) >= today),
+      comingSoon: upcomingError ? [] : soon.value,
+      schedule: schedule.status === 'fulfilled' ? schedule.value : [],
+      currentError, upcomingError, scheduleError: schedule.status === 'rejected',
+      isLoading: false, refreshing: false,
+      error: currentError && upcomingError ? 'Không thể tải danh sách phim.' : null,
     });
-  }, []);
-
+  }, [today]);
   useEffect(() => {
     const timer = window.setTimeout(load, 0);
-    return () => {
-      window.clearTimeout(timer);
-      requestId.current += 1;
-    };
+    return () => { window.clearTimeout(timer); requestId.current += 1; };
   }, [load]);
-
-  return { ...state, reload: load };
+  const showtimes = useMemo(() => state.schedule.filter(slot => upcoming(slot, now)), [state.schedule, now]);
+  return { ...state, showtimes, reload: load };
 };
 
 export default useHomeContent;

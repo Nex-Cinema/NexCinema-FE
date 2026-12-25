@@ -1,0 +1,42 @@
+{
+  "spirited away": [
+    "spirited-away",
+    true
+  ],
+  "inside out 2": [
+    "inside-out-2",
+    true
+  ],
+  "inception": [
+    "inception",
+    true
+  ],
+  "avengers: endgame": [
+    "avengers-endgame",
+    true
+  ],
+  "parasite": [
+    "parasite",
+    true
+  ],
+  "spider-man: no way home": [
+    "spider-man-no-way-home",
+    true
+  ],
+  "dune: part two": [
+    "dune-part-two",
+    false
+  ],
+  "joker": [
+    "joker",
+    true
+  ],
+  "interstellar": [
+    "interstellar",
+    true
+  ],
+  "the lion king": [
+    "the-lion-king",
+    true
+  ]
+}

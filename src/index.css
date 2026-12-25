@@ -1,6 +1,16 @@
-@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap');
+@import "./styles/fonts.css";
 @import "tailwindcss";
 @import "./styles/admin.css";
+@import "./styles/cinema.css";
+@import "./styles/program.css";
+@import "./styles/concierge.css";
+@import "./styles/call.css";
+@import "./styles/callBooking.css";
+@import "./styles/booking.css";
+@import "./styles/callSeating.css";
+@import "./styles/film.css";
+@import "./styles/wallet.css";
+@import "./styles/motion.css";
 
 @layer base {
   :root {

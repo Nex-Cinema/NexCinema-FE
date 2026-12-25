@@ -1,3 +1,4 @@
+import { getSeatColumn, getSeatRow } from '../../utils/seatMapHelper';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -587,8 +588,8 @@ const SeatMap3D = ({
   const latestSelectedSeat = selectedSeats?.length ? selectedSeats[selectedSeats.length - 1] : null;
 
   const getSeatKey = (item) => {
-    const rowName = String(item?.TenGhe || '').charAt(0);
-    const colNumber = Number(item?.SoThuTu || Number.parseInt(String(item?.TenGhe || '').slice(1), 10));
+    const rowName = getSeatRow(item);
+    const colNumber = getSeatColumn(item);
     return getSeat3DId(item, rowName, Number.isFinite(colNumber) ? colNumber : '');
   };
 
@@ -736,7 +737,10 @@ const SeatMap3D = ({
       return undefined;
     }
 
-    const width = Math.max(container.clientWidth, 320);
+    const lostContext = () => onWebGLUnavailableRef.current?.();
+    renderer.domElement.addEventListener('webglcontextlost', lostContext);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const width = Math.max(container.clientWidth, 240);
     const height = Math.max(container.clientHeight, 320);
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1351,15 +1355,19 @@ const SeatMap3D = ({
     });
     resizeObserver.observe(container);
 
+    let visible = true;
+    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
+    observer.observe(container);
     let frameId = 0;
     const animate = () => {
       frameId = window.requestAnimationFrame(animate);
+      if (!visible || document.hidden) return;
 
       const nowMs = performance.now();
       const isTransitioningCamera = Boolean(cameraTransition);
       if (cameraTransition) {
         const elapsed = nowMs - cameraTransition.startTime;
-        const rawT = Math.min(1, elapsed / cameraTransition.duration);
+        const rawT = reducedMotion.matches ? 1 : Math.min(1, elapsed / cameraTransition.duration);
         // Cubic ease-in-out mượt mà ở cả điểm xuất phát lẫn điểm dừng
         const eased = rawT < 0.5
           ? 4 * rawT * rawT * rawT
@@ -1613,6 +1621,8 @@ const SeatMap3D = ({
       cleanupScreenTexture();
       window.cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
+      observer.disconnect();
+      renderer.domElement.removeEventListener('webglcontextlost', lostContext);
       controls.removeEventListener('start', handleControlStart);
       controls.removeEventListener('end', handleControlEnd);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
@@ -1709,7 +1719,8 @@ const SeatMap3D = ({
         ref={containerRef}
         className="h-full w-full touch-none select-none"
         style={{ cursor: effectiveCursor }}
-        aria-label="Sơ đồ ghế 3D tương tác"
+        role="img"
+        aria-label="Sơ đồ ghế 3D tương tác. Chuyển sang 2D để chọn ghế bằng bàn phím."
       />
 
       {hoveredInfo && (() => {

@@ -428,3 +428,17 @@ test('axiosClient skips refresh on /auth/login and marks queued 401 requests wit
     axios.defaults.adapter = prevGlobalAdapter;
   }
 });
+test('Ticket details keep both refund reasons and explain a temporarily blocked QR', () => {
+  const details = (status, refund) => renderToStaticMarkup(createElement(BookingDetailModal, {
+    isOpen: true, detailLoading: false,
+    bookingDetail: { MaPhieuDat: 'order', TrangThai: status, QRPayload: 'DO-NOT-DISPLAY', TongTien: 80000 },
+    refundRequests: [{ PhieuDatVe: { MaPhieuDat: 'order' }, SoTienHoan: 80000, LyDo: 'Đổi lịch', ...refund }],
+  }));
+  const rejected = details('DA_THANH_TOAN', { TrangThai: 'TU_CHOI', LyDoTuChoi: 'Sai số tài khoản' });
+  assert.match(rejected, /Đổi lịch/);
+  assert.match(rejected, /Lý do từ chối/);
+  assert.match(rejected, /Sai số tài khoản/);
+  const pending = details('CHO_HOAN_TIEN', { TrangThai: 'CHO_XU_LY', LyDoTuChoi: 'old reason' });
+  assert.match(pending, /Mã QR tạm khóa trong lúc chờ quản trị viên duyệt yêu cầu hoàn tiền/);
+  assert.doesNotMatch(pending, /DO-NOT-DISPLAY|Mã QR soát vé|old reason|Lưu ảnh vé/);
+});

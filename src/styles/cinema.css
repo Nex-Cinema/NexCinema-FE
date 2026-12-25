@@ -1,0 +1,167 @@
+:root {
+  --cinema-bar: 76px;
+  --screen-ink: #101116;
+  --screen-paper: var(--client-surface);
+  --screen-dim: rgb(255 255 255 / .83);
+  --screen-rule: rgb(255 255 255 / .3);
+  --screen-scrim: rgb(9 10 14 / .72);
+  --screen-highlight: #ff4550;
+  --ticket-tint: color-mix(in srgb, var(--client-primary) 6%, var(--client-surface));
+  --ticket-shadow: 0 6px 28px rgb(28 19 19 / .08), 0 1px 4px rgb(28 19 19 / .05);
+  --ticket-rule: color-mix(in srgb, var(--client-text) 12%, transparent);
+  --control-bg: color-mix(in srgb, var(--client-text) 5%, var(--client-surface));
+  --quick-ease: cubic-bezier(.23,1,.32,1);
+}
+.cinema-width { width: min(1232px, 89%); margin-inline: auto; }
+.client-empty-state button { min-height: 44px; color: var(--client-primary); padding-inline: 6px; font-weight: 700; }
+.cinema-main { padding-top: var(--cinema-bar); }
+.client-cinema { --client-bg: #faf9f8; }
+:where(.client-cinema,.nex-dialog) :where(button:not(:disabled),select:not(:disabled)) { cursor: pointer; }
+:where(.client-cinema,.nex-dialog) :where(a,button,select,input):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--client-primary) 70%, white);
+  outline-offset: 3px;
+}
+:where(.client-cinema,.nex-dialog) :where(button:disabled) { cursor: not-allowed; }
+:where(.client-cinema,.nex-dialog) button { transition: background-color .16s, color .16s, border-color .16s, transform .16s var(--quick-ease); }
+:where(.client-cinema,.nex-dialog) button:enabled:active { transform: scale(.98); }
+.icon-control,.save-film {
+  width: 44px; height: 44px; display: inline-grid; place-items: center; flex-shrink: 0;
+  background: transparent; border-radius: 50%; color: inherit;
+}
+.icon-control:enabled:hover,.save-film:hover { background: var(--control-bg); }
+.save-film[aria-pressed="true"] { color: var(--client-primary); }
+
+/* Screen and lobby share a single navigation baseline. */
+.cinema-nav {
+  position: fixed; z-index: 50; inset: 0 0 auto; color: var(--client-text); background: var(--client-surface);
+  box-shadow: 0 1px var(--ticket-rule); transition: background-color .22s, color .22s;
+}
+.client-cinema:has(.marquee) .cinema-nav.on-screen { color: var(--screen-paper); background: transparent; box-shadow: none; }
+.cinema-nav .nex-brand { border-radius: 8px; transition: box-shadow .22s, background-color .22s; }
+.client-cinema:has(.marquee) .cinema-nav.on-screen .nex-brand {
+  background: var(--screen-paper); box-shadow: 0 0 0 5px var(--screen-paper);
+}
+.nav-inner,.nav-inner nav,.nav-tools,.nav-login,.nav-nex,.nav-mobile { display: flex; align-items: center; }
+.nav-inner { height: var(--cinema-bar); gap: clamp(22px, 4vw, 64px); }
+.nav-inner nav { gap: clamp(18px, 2.2vw, 36px); font-size: 14px; line-height: 20px; font-weight: 500; }
+.nav-inner nav a { position: relative; padding-block: 14px; color: var(--client-muted); white-space: nowrap; }
+.nav-inner nav a:is(:hover,.active) { color: inherit; }
+.client-cinema:has(.marquee) .on-screen nav a { color: var(--screen-dim); }
+.nav-inner nav a.active { font-weight: 700; }
+.nav-inner nav a.active::after { content: ""; position: absolute; height: 3px; border-radius: 3px; bottom: 4px; background: var(--client-primary); width: 20px; left: calc(50% - 10px); }
+.on-screen nav a.active::after { background: var(--screen-highlight); }
+.nav-tools { margin-left: auto; gap: 2px; }
+.nav-login,.nav-nex { font-size: 13px; font-weight: 600; white-space: nowrap; height: 42px; gap: 8px; border-radius: 24px; padding: 0 16px; }
+.nav-nex { color: var(--client-primary); background: var(--ticket-tint); margin-right: 8px; }
+.nav-login { margin-left: 14px; border: 1px solid var(--ticket-rule); }
+.nav-login:hover,.nav-nex:hover { background: var(--control-bg); }
+.on-screen .nav-login { border-color: var(--screen-rule); }
+.on-screen .nav-nex { background: rgb(255 255 255 / .12); color: inherit; }
+.on-screen :is(.icon-control,.nav-login,.nav-nex):hover { background: rgb(255 255 255 / .22); }
+.nav-saved { position: relative; }
+.nav-saved i { position: absolute; right: 8px; top: 9px; border-radius: 50%; width: 7px; height: 7px; background: var(--screen-highlight); }
+.nav-menu,.nav-mobile,.menu-shade { display: none; }
+.nex-dialog {
+  position: fixed; margin: auto; padding: 0; border: 0; color: var(--client-text); background: var(--client-surface);
+  border-radius: 22px; overflow: hidden; max-height: 92dvh; max-width: calc(100vw - 32px); overscroll-behavior: contain;
+}
+.nex-dialog.payment-dialog { width: 640px; overflow-y: auto; text-align: left; }
+.nex-dialog::backdrop { background: var(--screen-scrim); }
+.nex-dialog[open] { animation: ticket-in .22s var(--quick-ease); }
+@keyframes ticket-in { from { transform: translateY(6px) scale(.99); opacity: 0; } }
+.nex-trailer .trailer-external { position: absolute; top: -48px; left: 0; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; color: var(--screen-paper); font-size: 14px; font-weight: 600; }
+.nex-trailer .trailer-external:hover { text-decoration: underline; }
+.nex-trailer { width: min(1120px, calc((100dvh - 112px) * 16 / 9)); overflow: visible; background: transparent; max-width: calc(100vw - 32px); }
+.nex-trailer .client-trailer-dialog { max-width: 100%; }
+.film-finder { width: 560px; margin-top: 12vh; }
+.finder-heading { padding: 14px 12px 14px 24px; border-bottom: 1px solid var(--ticket-rule); display: flex; gap: 12px; align-items: center; }
+.finder-heading > svg { color: var(--client-primary); flex: none; }
+.finder-heading :is(h2,input) { flex: 1; min-width: 0; font-size: 16px; }
+.finder-heading h2 { font-weight: 700; }
+.finder-heading input:focus { outline: none; }
+.finder-results { padding: 8px; max-height: 62dvh; overflow-y: auto; }
+.finder-results p { color: var(--client-muted); font-size: 14px; padding: 16px; line-height: 1.65; }
+.finder-results > div,.finder-results a { display: flex; align-items: center; }
+.finder-results > div { padding-right: 8px; border-radius: 12px; }
+.finder-results > div:hover { background: var(--client-surface-soft); }
+.finder-results a { gap: 16px; flex: 1; padding: 10px; font-size: 15px; }
+.finder-results small,.schedule-list small { display: block; margin-top: 4px; color: var(--client-muted); font-size: 12px; }
+.finder-results img,.schedule-list img { height: 64px; width: 44px; border-radius: 6px; object-fit: cover; }
+
+/* The curtain on the left holds the title without dimming the whole still. */
+.marquee {
+  position: relative; isolation: isolate; background: var(--screen-ink); color: var(--screen-paper);
+  margin-top: calc(-1 * var(--cinema-bar)); overflow: hidden; min-height: clamp(572px, 43vw, 672px);
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.marquee.is-empty { justify-content: center; text-align: center; font-size: 28px; font-weight: 700; }
+.marquee-art,.marquee-previous { position: absolute; z-index: -2; inset: 0 0 0 auto; width: 84%; height: 100%; object-fit: cover; object-position: center 46%; }
+.marquee::before {
+  pointer-events: none; content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, var(--screen-ink) 0%, var(--screen-ink) 16%, rgb(16 17 22 / .79) 31%, rgb(16 17 22 / .18) 62%, rgb(16 17 22 / .04)),
+    linear-gradient(to bottom, rgb(7 8 10 / .88), rgb(7 8 10 / .32) 14%, transparent 32%, transparent 55%, rgb(7 8 10 / .86));
+}
+.marquee-inner { padding: calc(var(--cinema-bar) + 10px) 0 clamp(96px, 8vw, 124px); }
+.marquee-content { max-width: min(54%, 660px); }
+.marquee-kicker, .marquee-meta, .marquee-bottom,.marquee-paging,.slide-count,.marquee-actions,.marquee-actions button { display: flex; align-items: center; }
+.marquee-kicker { gap: 10px; font-size: 11px; font-weight: 700; letter-spacing: .17em; text-transform: uppercase; }
+.marquee-kicker i { width: 26px; height: 3px; border-radius: 3px; background: var(--screen-highlight); }
+.marquee-content h1 { font-size: clamp(52px,5.4vw,82px); font-weight: 800; line-height: 1.05; letter-spacing: -.06em; margin-block: 16px 20px; text-wrap: balance; }
+.marquee-meta { gap: 14px; flex-wrap: wrap; font-weight: 500; font-size: 14px; }
+.marquee-meta b { display: inline-grid; place-items: center; min-width: 26px; border: 1px solid var(--screen-rule); border-radius: 5px; font-size: 12px; padding: 2px 6px; }
+.marquee-meta span + span { display: inline-flex; align-items: center; gap: 14px; }
+.marquee-meta span + span::before { content: ""; background: var(--screen-rule); height: 4px; width: 4px; border-radius: 50%; }
+.marquee-content p { max-width: 455px; color: var(--screen-dim); font-size: 15px; line-height: 1.7; margin-top: 18px; text-wrap: pretty; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.marquee-bottom { justify-content: space-between; margin-top: 30px; gap: 16px; }
+.marquee-actions { gap: 12px; }
+.marquee-actions :is(button,a) { min-height: 48px; gap: 10px; justify-content: center; padding-inline: 24px; border-radius: 10px; font-size: 14px; font-weight: 700; }
+.marquee-actions button { border: 1px solid var(--screen-rule); background: rgb(0 0 0 / .15); }
+.marquee-actions button:hover,.marquee-paging button:hover:enabled { background: rgb(255 255 255 / .16); }
+.marquee-paging { gap: 10px; }
+.marquee-paging button { border: 1px solid var(--screen-rule); background: rgb(0 0 0 / .14); }
+.slide-count { font-size: 12px; color: var(--screen-dim); gap: 12px; font-variant-numeric: tabular-nums; margin-right: 14px; }
+.slide-count b { color: var(--screen-paper); font-size: 15px; }
+.slide-progress { height: 2px; width: 92px; background: var(--screen-rule); border-radius: 2px; }
+.slide-progress i { display: block; height: 100%; background: var(--screen-paper); transform-origin: left; transition: transform .22s var(--quick-ease); }
+
+/* One strip for both voice and point-and-click booking. */
+.ticket-dock { position: relative; z-index: 2; margin-top: -46px; }
+.ticket-dock-body { padding: 20px; display: flex; align-items: center; gap: 24px; min-height: 92px; background: var(--client-surface); border-radius: 18px; box-shadow: var(--ticket-shadow); }
+.ticket-dock-mode,.ticket-dock-mode button,.ask-ticket,.ticket-input,.manual-ticket,.manual-ticket label { display: flex; align-items: center; }
+.ticket-dock-mode {
+  position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(2,1fr); flex: none;
+  gap: 4px; padding: 4px; border-radius: 12px; background: var(--control-bg);
+}
+.ticket-dock-mode::before {
+  content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc(50% - 6px); z-index: -1;
+  background: var(--client-surface); box-shadow: 0 1px 4px rgb(30 20 20 / .1); border-radius: 9px;
+}
+.ticket-dock-body[data-manual=true] .ticket-dock-mode::before { transform: translateX(calc(100% + 4px)); }
+.dock-fields { display: grid; grid-template-columns: minmax(0,1fr); flex: 1; min-width: 0; }
+.dock-fields > * { grid-area: 1/1; align-self: start; }
+.dock-fields > [inert] { visibility: hidden; opacity: 0; pointer-events: none; }
+.manual-fields { display: grid; grid-template-rows: 1fr; }
+.manual-fields[inert] { grid-template-rows: 0fr; }
+.manual-fields > div { min-height: 0; overflow: clip; overflow-clip-margin: 6px; }
+.ticket-dock-mode button { flex: auto; white-space: nowrap; justify-content: center; height: 44px; border-radius: 9px; gap: 8px; font-size: 13px; font-weight: 600; color: var(--client-muted); padding: 0 16px; }
+.ticket-dock-mode button[aria-pressed="true"] { color: var(--client-primary); font-weight: 700; }
+.ticket-dock-mode button:hover { color: var(--client-primary); }
+.ask-ticket,.manual-ticket { flex: 1; gap: 14px; min-width: 0; }
+.ask-ticket .client-primary-button, .manual-ticket .client-primary-button { white-space: nowrap; min-height: 52px; padding-inline: 22px; border-radius: 12px; }
+.ticket-input { padding: 3px 4px 3px 18px; border-radius: 12px; border: 1px solid var(--ticket-rule); flex: 1; min-width: 0; }
+.ticket-input input { width: 100%; min-width: 0; height: 42px; font-size: 15px; }
+.ticket-input input:focus { outline: 0; }
+.ticket-input input::placeholder { color: var(--client-muted); }
+.ticket-input:focus-within { border-color: var(--client-primary); outline: 3px solid var(--ticket-tint); }
+.ticket-input .icon-control { border-radius: 10px; background: var(--control-bg); }
+.ticket-input:focus-within .icon-control,.ticket-input .icon-control:hover { background: var(--client-text); color: var(--client-surface); }
+.manual-ticket label { gap: 8px; min-height: 52px; min-width: 0; flex: 1; font-size: 13px; font-weight: 500; }
+.manual-ticket select { flex: 1; height: 44px; min-width: 0; text-overflow: ellipsis; }
+.manual-ticket svg { flex-shrink: 0; }
+.manual-ticket label svg { color: var(--client-muted); }
+.manual-ticket label + label { border-left: 1px solid var(--ticket-rule); padding-left: 14px; }
+.film-finder > div { max-height: 91dvh; display: flex; flex-direction: column; }
+.film-finder .finder-results { min-height: 0; overscroll-behavior: contain; }
+.finder-action { border-top: 1px solid var(--ticket-rule); padding: 14px 20px; text-align: center; }
+.finder-action button { width: 100%; min-height: 46px; border-radius: 12px; }
+.finder-action p { color: var(--client-muted); font-size: 12px; margin-top: 8px; }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, useOutletContext } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { upcoming } from '../../../utils/cinemaCalendar';
 import { showWarning } from '../../../utils/toastHelper';
 
 // ── Hooks ──────────────────────────────────────────────────────────────────
@@ -16,23 +17,21 @@ import ReviewModal from './ReviewModal';
 import TrailerModal from '../../../components/Client/TrailerModal';
 import BookingFlow from './BookingFlow';
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
-
-const getEmbedUrl = (videoUrl) => {
-  if (!videoUrl) return '';
-  const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
-  const match = videoUrl.match(regExp);
-  return match && match[2].length === 11
-    ? `https://www.youtube.com/embed/${match[2]}?autoplay=1`
-    : '';
-};
+import { getYoutubeEmbedUrl } from '../../../utils/video';
 
 // ─── Container ──────────────────────────────────────────────────────────────
 
 const MovieDetails = () => {
   const { id } = useParams();
+  return <MoviePage key={id} id={id} />;
+};
+
+const MoviePage = ({ id }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { openAssistant } = useOutletContext();
+  const [ticketSelection, setTicketSelection] = useState(() => location.state?.ticketSelection);
+  const canStart = location.state?.startBooking && localStorage.getItem('accessToken') && localStorage.getItem('userRole') === 'CUSTOMER';
 
   // ── Data + review logic ───────────────────────────────────────────────────
   const {
@@ -42,6 +41,8 @@ const MovieDetails = () => {
     ratingSummary,
     showtimes,
     loading,
+    failures,
+    retry,
     isReviewOpen,
     rating,
     comment,
@@ -55,6 +56,8 @@ const MovieDetails = () => {
     onSetComment,
   } = useMovieDetail(id);
 
+  const [bookingStage, setBookingStage] = useState(() => canStart ? 'seat' : 'detail');
+
   // ── Showtime grouping + selection ─────────────────────────────────────────
   const {
     realDates,
@@ -64,13 +67,14 @@ const MovieDetails = () => {
     setSelectedSlotIndex,
     handleSelectDate,
     hasShowtimes,
-  } = useMovieShowtimes(showtimes, location.state?.preferredShowtimeId);
+    preferredUnavailable,
+  } = useMovieShowtimes(showtimes, location.state?.preferredShowtimeId, bookingStage === 'detail');
 
   const currentSlot = availableSlots[selectedSlotIndex];
 
   // ── Booking flow state ────────────────────────────────────────────────────
   // 'detail' | 'seat' | 'payment' | 'ticket'
-  const [bookingStage, setBookingStage] = useState(() => location.state?.startBooking ? 'seat' : 'detail');
+  const [acceptNewSlot, setAcceptNewSlot] = useState(false);
   const [confirmedSeats, setConfirmedSeats] = useState([]);
   const [confirmedTotalPrice, setConfirmedTotalPrice] = useState(0);
   const [shouldReloadSeatMap, setShouldReloadSeatMap] = useState(0);
@@ -96,21 +100,30 @@ const MovieDetails = () => {
       toast.error('Hiện chưa có suất chiếu cho phim này.');
       return;
     }
-    const token = localStorage.getItem('accessToken');
-    const role = localStorage.getItem('userRole');
-    if (!token || role !== 'CUSTOMER') {
-      toast.error('Vui lòng đăng nhập tài khoản khách hàng để đặt vé!');
-      navigate('/login', { state: { from: `/movie/${id}` } });
-      return;
-    }
     if (!currentSlot?.MaSuatChieu) {
       toast.error('Vui lòng chọn suất chiếu trước.');
       return;
     }
+    if (!upcoming(currentSlot)) {
+      toast.error('Suất này đã bắt đầu. Vui lòng chọn suất khác.');
+      retry();
+      return;
+    }
+    const token = localStorage.getItem('accessToken');
+    const role = localStorage.getItem('userRole');
+    if (!token || role !== 'CUSTOMER') {
+      toast.error('Vui lòng đăng nhập tài khoản khách hàng để đặt vé!');
+      navigate('/login', { state: { from: `/booking/${currentSlot.MaSuatChieu}` } });
+      return;
+    }
+    setTicketSelection(null);
+    setAcceptNewSlot(true);
     setBookingStage('seat');
+    window.scrollTo(0, 0);
   };
 
   const handleBackFromSeats = () => {
+    setTicketSelection(null);
     if (holdTimer.heldSeatIds.length > 0) {
       holdTimer.releaseHold();
       setConfirmedSeats([]);
@@ -127,6 +140,7 @@ const MovieDetails = () => {
   };
 
   const handleConfirmBooking = (seats, totalPrice, heldIds, maSuatChieu, expiresAt) => {
+    setTicketSelection(null);
     setConfirmedSeats(seats);
     setConfirmedTotalPrice(totalPrice);
     holdTimer.activateHold(heldIds, maSuatChieu, expiresAt);
@@ -136,7 +150,6 @@ const MovieDetails = () => {
   const handlePaymentSuccess = (bookingDetail, checkoutRes) => {
     holdTimer.markPaymentSuccess();
     setBookingResult(bookingDetail || checkoutRes);
-    setConfirmedSeats([]);
     setConfirmedTotalPrice(0);
     setBookingStage('ticket');
   };
@@ -160,7 +173,8 @@ const MovieDetails = () => {
   if (!movie) {
     return (
       <div className="client-page-state">
-        <p className="text-lg">Không tìm thấy thông tin bộ phim này.</p>
+        <h1 role="alert" className="text-xl font-semibold">Chưa tải được thông tin bộ phim</h1>
+        <button type="button" className="client-secondary-button" onClick={retry}>Thử lại</button>
         <button
           onClick={() => navigate('/')}
           className="client-primary-button"
@@ -172,10 +186,13 @@ const MovieDetails = () => {
   }
 
   // ── Booking flow screens ─────────────────────────────────────────────────
-  if (bookingStage !== 'detail') {
+  const missingShow = canStart && preferredUnavailable && !acceptNewSlot;
+  if (bookingStage !== 'detail' && !missingShow) {
     return (
       <BookingFlow
         stage={bookingStage}
+        ticketSelection={ticketSelection}
+        openAssistant={openAssistant}
         movie={movie}
         selectedDateId={selectedDateId}
         availableSlots={availableSlots}
@@ -186,6 +203,9 @@ const MovieDetails = () => {
         confirmedTotalPrice={confirmedTotalPrice}
         heldSeatIds={holdTimer.heldSeatIds}
         timeLeft={holdTimer.timeLeft}
+        syncDeadline={holdTimer.syncDeadline}
+        onClearHold={holdTimer.clearHold}
+        onSetHoldAutoExpirePaused={holdTimer.setHoldAutoExpirePaused}
         shouldReloadSeatMap={shouldReloadSeatMap}
         bookingResult={bookingResult}
         maSuatChieu={holdTimer.activeShowtimeId}
@@ -193,9 +213,6 @@ const MovieDetails = () => {
         onBackFromPayment={handleBackFromPayment}
         onConfirmBooking={handleConfirmBooking}
         onPaymentSuccess={handlePaymentSuccess}
-        onSyncExpiry={holdTimer.syncExpiry}
-        onSetHoldAutoExpirePaused={holdTimer.setHoldAutoExpirePaused}
-        onClearHold={holdTimer.clearHoldWithoutCancel}
         onHome={handleHome}
       />
     );
@@ -203,20 +220,26 @@ const MovieDetails = () => {
 
   // ── Default: Movie detail page ────────────────────────────────────────────
   return (
-    <div className="relative mx-auto flex min-h-screen max-w-7xl animate-in flex-col gap-12 px-4 py-10 fade-in sm:px-6 lg:px-8">
+    <div className="detail-page cinema-width">
 
-      {/* Hero: poster + info */}
+      {missingShow && !failures.schedule && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-900">
+        Suất chiếu đã chọn không còn khả dụng. Hãy chọn suất khác bên dưới.
+      </p>}
       <MovieHero
         movie={movie}
         rawMovie={rawMovie}
         ratingSummary={ratingSummary}
         hasShowtimes={hasShowtimes}
-        onShowTrailer={() => setTrailerUrl(getEmbedUrl(movie.videoUrl))}
-        onStartBooking={handleStartBooking}
+        onShowTrailer={() => setTrailerUrl(getYoutubeEmbedUrl(movie.videoUrl))}
+        onStartBooking={() => document.getElementById('detail-calendar')?.focus()}
+        onAsk={() => openAssistant({ preferences: hasShowtimes
+          ? { movieId: movie.MaPhim, people: 2 } : { similarTo: movie.MaPhim, people: 2 } })}
       />
 
       {/* Showtime selector panel */}
       <ShowtimeSelector
+        error={failures.schedule}
+        retry={retry}
         realDates={realDates}
         selectedDateId={selectedDateId}
         onSelectDate={handleSelectDate}
@@ -229,6 +252,8 @@ const MovieDetails = () => {
 
       {/* Reviews */}
       <ReviewSection
+        error={failures.reviews}
+        retry={retry}
         ratingSummary={ratingSummary}
         reviews={reviews}
         onOpenReviewModal={handleOpenReviewModal}

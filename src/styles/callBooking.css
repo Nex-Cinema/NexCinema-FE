@@ -1,0 +1,144 @@
+/* The same live call sits above the ticket, including while a hold counts down. */
+.call-prepare,.review-map {
+  display: flex; justify-content: center; align-items: center; gap: 7px;
+  min-height: 44px; font-size: 13px; font-weight: 650; border-radius: 12px;
+}
+.call-prepare { color: #ffc0c4; margin-bottom: -4px; padding: 0 12px; }
+.review-map { color: var(--client-muted); width: 100%; }
+.call-booking { container: call-booking / size; flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+.call-booking .mini-call,.call-finished {
+  margin: 0; padding: 10px max(20px,env(safe-area-inset-right)) 10px max(20px,env(safe-area-inset-left));
+  border-radius: 0; min-height: 76px; flex: none;
+}
+.call-booking .mini-resume:disabled { cursor: default; opacity: 1; }
+.call-booking .mini-resume > span { line-height: 1.3; }
+.call-booking .mini-resume .call-time { font-size: 12px; }
+.call-booking .mini-resume strong { font-size: 13px; }
+.call-finished { display: flex; gap: 10px; align-items: center; color: var(--screen-dim); font-size: 14px; }
+.call-finished button { margin-left: auto; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--call-wash); }
+.call-slip {
+  background: var(--client-bg); color: var(--client-text); padding: clamp(18px,3dvh,28px) 24px max(18px,env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0; overflow-y: auto; overscroll-behavior: contain; flex: 1;
+  display: flex; flex-direction: column; align-items: stretch;
+}
+.call-slip > * { flex: none; }
+.call-booking-head,.call-booking-head h2,.hold-time { display: flex; align-items: center; }
+.call-booking-head { gap: 10px; justify-content: space-between; }
+.call-booking-head h2 {
+  outline: 0; gap: 9px; font-weight: 800; font-size: clamp(23px,3dvh,27px);
+  letter-spacing: -.045em; line-height: 1.25;
+}
+.call-booking-head h2 svg { border-radius: 50%; background: #11614b; color: var(--screen-paper); width: 26px; height: 26px; padding: 4px; }
+.hold-time {
+  gap: 6px; padding: 6px 11px; color: var(--screen-paper); background: var(--screen-ink);
+  border-radius: 20px; font-variant-numeric: tabular-nums; font-size: 14px;
+}
+.hold-time[data-soon=true] { background: var(--client-primary-hover); }
+.call-help,.call-login-film { font-size: 13px; line-height: 1.55; color: var(--client-muted); margin: 6px 0 18px; }
+.call-slip .ticket-paper { overflow: hidden; }
+.call-slip .ticket-movie > div { min-width: 0; }
+.call-slip .ticket-movie p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.call-slip .ticket-movie h3 { overflow-wrap: anywhere; }
+.call-slip .ticket-slot { justify-content: space-between; }
+.call-slip .ticket-seats strong { line-height: 1.32; }
+.call-booking-actions { margin-top: auto; padding-top: 20px; }
+.call-slip .client-primary-button,.return-seats,.call-back {
+  width: 100%; min-height: 50px; border-radius: 14px; font-size: 15px; font-weight: 700;
+}
+.call-slip .client-loader { width: 18px; height: 18px; border-color: var(--screen-rule); border-top-color: currentColor; }
+.return-seats { border: 1px solid var(--ticket-rule); background: var(--client-surface); }
+.call-booking-actions .client-primary-button + .return-seats { margin-top: 10px; }
+.call-back { min-height: 44px; font-size: 14px; font-weight: 600; margin-top: 4px; }
+.call-booking-note { display: block; text-align: center; font-size: 12px; margin-top: 12px; color: var(--client-muted); line-height: 1.5; }
+.call-slip [role="alert"] { color: var(--client-primary-hover); font-size: 13px; margin-top: 12px; line-height: 1.5; }
+.call-slip button:focus-visible,.call-login input:focus-visible { outline: 2px solid var(--client-primary); outline-offset: 3px; }
+.call-login { display: grid; gap: 18px; }
+.call-login p:not([role="alert"]) { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.call-login label { font-size: 14px; font-weight: 650; display: grid; gap: 8px; }
+.call-login label span { position: relative; }
+.call-login input {
+  width: 100%; height: 52px; padding-inline: 14px; font-size: 16px; font-weight: 450; border-radius: 12px;
+  background: var(--client-surface); border: 1px solid var(--ticket-rule);
+}
+.call-login label span input { padding-right: 52px; }
+.call-login label button { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; }
+.nex-dialog.call-checkout { width: min(1200px, 100vw); overflow-y: auto; background: var(--client-bg); }
+
+@media (hover:hover) {
+  .call-prepare:hover { background: var(--call-wash); }
+  .call-back:hover,.review-map:hover,.return-seats:hover { color: var(--client-primary-hover); }
+}
+@media (max-width: 760px) {
+  .nex-dialog.call-checkout { width: 100%; max-width: none; max-height: 100dvh; border-radius: 0; }
+  .call-slip { padding-inline: max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right)); }
+  .call-booking .mini-call,.call-finished { padding: 6px 14px; min-height: 68px; }
+}
+@media (max-height: 740px) {
+  .call-slip { padding-block: 16px max(12px,env(safe-area-inset-bottom)); }
+  .call-booking-actions { padding-top: 14px; }
+  .call-help,.call-login-film { margin: 4px 0 12px; }
+  .call-booking-note { margin-top: 6px; }
+  .call-slip .client-primary-button,.return-seats { min-height: 46px; }
+}
+@media (max-width: 360px) {
+  .call-booking .mini-call { padding-inline: 8px; }
+  .call-booking .mini-resume strong { font-size: 11px; }
+  .call-slip .ticket-slot { font-size: 11px; gap: 6px; }
+  .call-slip .ticket-slot div { gap: 4px; }
+  .call-slip { padding-inline: 12px; }
+}
+@container call-booking (min-height: 630px) and (min-width: 352px) {
+  .call-slip .ticket-paper { padding: clamp(16px,2.5cqh,22px) 16px; }
+  .call-slip .ticket-movie img,.call-slip .ticket-movie > .client-movie-image-fallback {
+    width: clamp(46px,calc(16cqh - 53px),82px); height: auto; aspect-ratio: 3/4.15;
+  }
+  .call-slip .ticket-movie p { display: block; margin-top: 2px; }
+  .call-slip .ticket-slot { padding-block: clamp(10px,calc(4cqh - 16px),18px); font-size: 13px; margin-top: 14px; }
+  .call-slip .ticket-seats { padding-block: clamp(12px,calc(6cqh - 25px),26px); }
+  .call-slip .ticket-seats strong,.call-slip .ticket-sum strong { font-size: 22px; }
+  .call-slip .plan-preview { width: 47%; }
+  .call-slip .plan-preview svg { height: clamp(76px,calc(22cqh - 68px),134px); }
+  .call-slip .ticket-sum::before { left: -26px; }
+  .call-slip .ticket-sum::after { right: -26px; }
+}
+@container call-booking (min-height: 795px) and (min-width: 360px) {
+  .call-slip { padding: 30px 20px max(22px,env(safe-area-inset-bottom)); }
+  .call-booking .mini-call,.call-finished { padding-block: 12px; }
+  .call-slip .ticket-movie h3 { font-size: 22px; }
+  .call-slip .ticket-seats > div > div,.call-slip .ticket-seats > div > span { font-size: 13px; }
+  .call-slip .ticket-sum { padding-top: 20px; }
+  .call-slip .ticket-sum strong { font-size: 25px; }
+  .call-help { margin-bottom: 22px; }
+}
+@container call-booking (max-height: 710px) {
+  .call-slip { padding-block: 14px max(12px,env(safe-area-inset-bottom)); }
+  .call-help { margin-block: 4px 12px; }
+  .call-booking-actions { padding-top: 12px; }
+  .call-booking-note { margin-top: 5px; }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .call-slip { padding-inline: max(20px,calc(50% - 260px)); }
+  .call-booking .mini-call,.call-finished { min-height: 58px; padding-block: 0; }
+}
+@container call-booking (min-width: 660px) and (max-height: 550px) {
+  .call-slip:not(:has(.call-login)) {
+    display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);
+    grid-auto-flow: row; align-content: safe center; padding: 12px 5cqw; column-gap: 4cqw;
+  }
+  .call-slip > :not(.ticket-paper) { grid-column: 2; }
+  .call-slip .ticket-paper { grid-column: 1; grid-row: 1 / span 6; align-self: center; padding-block: 10px; }
+  .call-slip .ticket-movie img { width: 38px; height: 50px; }
+  .call-slip .ticket-movie h3,.call-slip .ticket-sum strong { font-size: 17px; }
+  .call-slip .ticket-movie p { display: none; }
+  .call-slip .ticket-slot { margin-top: 8px; padding-block: 7px; }
+  .call-slip .ticket-seats,.call-slip .ticket-sum { padding-block: 6px; }
+  .call-slip .ticket-seats strong { margin-block: 2px; }
+  .call-slip .plan-preview svg { height: 56px; }
+  .call-slip .ticket-sum small { margin: 0; }
+  .call-booking-actions { padding-top: 0; }
+  .call-booking-head h2 { font-size: 21px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .call-slip { animation: detail-in 210ms var(--nex-enter) both; }
+  .call-booking .mini-call,.call-prepare,.hold-time { animation: status-in 200ms var(--nex-enter) both; }
+}

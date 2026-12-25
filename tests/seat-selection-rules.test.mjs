@@ -1,5 +1,8 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { buildSeatMap3DLayout } from '../src/utils/seatMap3DHelper.js';
 import { createServer } from 'vite';
 
 let server;
@@ -134,4 +137,21 @@ test('enforces MAX_CAPACITY_PER_BOOKING (8) by seat capacity (SucChua)', () => {
   assert.equal(rules.canAddSeatWithinCapacity(fourCouples, extraSingle).allowed, false);
   assert.equal(rules.canAddSeatWithinCapacity(fourCouples.slice(0, 3), extraCouple).allowed, true);
   assert.equal(rules.canAddSeatWithinCapacity(fourCouples.slice(0, 3).concat(extraSingle), extraCouple).allowed, false);
+});
+test('2D and 3D maps distinguish A, Z and AA and lock seats missing a showtime ID', async () => {
+  const SeatMap2D = (await server.ssrLoadModule('/src/components/Seats/SeatMap2D.jsx')).default;
+  const data = { SoDoGhe: { TongCot: 2 }, Ghe: ['AA2', 'Z1', 'A1'].map(label => ({
+    TenGhe: label, TrangThai: 'TRONG', SucChua: 1, GiaVeTinhToan: 50000,
+    MaGheSuatChieu: label === 'AA2' ? null : label,
+  })) };
+  const html = renderToStaticMarkup(createElement(SeatMap2D, { data, selectedSeats: [] }));
+  assert.match(html, /grid-row:1;grid-column:1/);
+  assert.match(html, /grid-row:26;grid-column:1/);
+  assert.match(html, /grid-row:27;grid-column:2/);
+  const blocked = html.match(/<button[^>]*aria-label="Ghế AA2[^>]+>/)?.[0];
+  assert.match(blocked, /disabled/);
+  assert.match(blocked, /Không mở bán/);
+  const layout = buildSeatMap3DLayout(data);
+  assert.deepEqual(layout.rows.map(r => r.rowName), ['A', 'Z', 'AA']);
+  assert.equal(layout.seats.find(s => s.label === 'AA2')?.state, 'maintenance');
 });

@@ -1,0 +1,149 @@
+.cinema-lineup { padding-top: 48px; }
+.lineup-heading,.lineup-heading h2,.lineup-heading a { display: flex; align-items: center; }
+.lineup-heading { justify-content: space-between; margin-bottom: 24px; }
+.lineup-heading h2 { gap: 26px; }
+.lineup-heading button { position: relative; color: var(--client-muted); font-size: clamp(22px,2.1vw,30px); font-weight: 600; letter-spacing: -.045em; padding-bottom: 12px; }
+.lineup-heading button[aria-pressed="true"] { font-weight: 800; color: var(--client-text); }
+.lineup-heading button[aria-pressed="true"]::after { content: ""; height: 3px; width: 38px; background: var(--client-primary); position: absolute; inset: auto auto 0 0; border-radius: 4px; }
+.lineup-heading a { color: var(--client-primary); font-size: 14px; font-weight: 600; gap: 6px; }
+.lineup-heading a:hover { color: var(--client-primary-hover); }
+.lineup-films { display: grid; gap: clamp(14px,1.5vw,24px); grid-template-columns: repeat(6,minmax(0,1fr)); }
+.catalog-film { position: relative; min-width: 0; }
+.catalog-cover { display: block; position: relative; overflow: hidden; aspect-ratio: 2/3; border-radius: 14px; background: var(--control-bg); isolation: isolate; }
+.catalog-cover > :is(img,.client-movie-image-fallback) { width: 100%; height: 100%; object-fit: cover; transition: transform .28s var(--quick-ease); }
+.catalog-cover > b { position: absolute; top: 12px; left: 12px; min-width: 26px; padding: 4px 6px; font-size: 11px; text-align: center; color: var(--screen-paper); border-radius: 5px; background: var(--screen-scrim); }
+.catalog-cover > span:not(.client-movie-image-fallback) {
+  position: absolute; bottom: 12px; left: 12px; right: 12px; padding-block: 11px; font-size: 13px;
+  text-align: center; border-radius: 8px; color: var(--screen-paper); font-weight: 700;
+  background: var(--client-primary); display: flex; align-items: center; justify-content: center; gap: 6px;
+  opacity: 0; transform: translateY(6px); transition: opacity .16s,transform .2s var(--quick-ease);
+}
+.catalog-cover:is(:hover,:focus-visible) > span { opacity: 1; transform: none; }
+.catalog-cover:is(:hover,:focus-visible) img { transform: scale(1.035); }
+.catalog-film .save-film { position: absolute; top: 4px; right: 4px; color: var(--screen-paper); background: radial-gradient(circle, var(--screen-scrim) 52%,transparent 55%); }
+.catalog-film .save-film:hover,.catalog-film .save-film[aria-pressed="true"] { color: var(--screen-highlight); }
+.catalog-film .catalog-title { margin: 14px 0 7px; font-size: 16px; font-weight: 700; line-height: 1.35; letter-spacing: -.025em; text-wrap: pretty; }
+.catalog-film .catalog-title:hover { color: var(--client-primary); }
+.catalog-film > div,.catalog-film > div span { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.55; color: var(--client-muted); }
+.catalog-film > div { flex-wrap: wrap; }
+.catalog-film > div span + span::before { content: "·"; }
+.schedule-list { padding-block: 72px; scroll-margin-top: var(--cinema-bar); }
+.next-day-note { margin-top: 8px; color: var(--client-muted); font-size: 14px; }
+.schedule-days { display: flex; gap: 12px; overflow-x: auto; padding: 8px 4px; margin: 16px 0; }
+.schedule-days button {
+  flex: 1 0 92px; display: grid; justify-items: center; padding: 12px 16px; background: var(--client-surface);
+  border: 1px solid var(--ticket-rule); color: var(--client-muted); font-size: 12px; font-weight: 500; border-radius: 12px;
+}
+.schedule-days button strong { font-size: 17px; color: var(--client-text); }
+.schedule-days button[aria-pressed="true"] { background: var(--ticket-tint); border-color: var(--client-primary); color: var(--client-primary); }
+.schedule-days button[aria-pressed="true"] strong { color: inherit; }
+.schedule-list article,.schedule-list article a,.schedule-list article div { display: flex; align-items: center; gap: 16px; }
+.schedule-list article { padding: 16px 4px; border-top: 1px solid var(--ticket-rule); }
+.schedule-list article > a { width: 38%; }
+.schedule-list article > a:hover { color: var(--client-primary); }
+.schedule-list article div { flex-wrap: wrap; gap: 8px; }
+.schedule-list article div a { font-size: 15px; padding: 10px 16px; background: var(--client-surface); border-radius: 10px; border: 1px solid var(--ticket-rule); }
+.schedule-list article div a:hover,.schedule-days button:hover { border-color: var(--client-primary); }
+.schedule-list article div a small { margin-top: 0; }
+.schedule-list article div svg { color: var(--client-primary); }
+
+@media (max-width: 1199px) {
+  .cinema-width { width: calc(100% - 80px); }
+  .nav-inner { gap: 28px; }
+  .nav-inner nav { gap: 18px; font-size: 13px; }
+  .ticket-dock-body { gap: 16px; }
+  .ticket-dock-mode button { padding-inline: 12px; }
+  .manual-ticket { gap: 8px; }
+  .manual-ticket label svg { display: none; }
+  .lineup-films { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .lineup-films article:nth-child(n+5) { display: none; }
+}
+@media (max-width: 1039px) {
+  :root { --cinema-bar: 68px; }
+  .cinema-width { width: calc(100% - 56px); }
+  .nav-inner nav,.nav-logout { display: none; }
+  .nav-menu { display: grid; margin-left: 6px; }
+  .menu-shade { display: block; position: fixed; inset: var(--cinema-bar) 0 0; background: var(--screen-scrim); }
+  .nav-mobile { display: flex; align-items: stretch; position: relative; flex-direction: column; border-top: 1px solid var(--ticket-rule); background: var(--client-surface); padding: 12px 24px; }
+  .nav-mobile > * { padding: 12px 8px; text-align: left; font-size: 15px; font-weight: 600; }
+  .nav-mobile a.active { color: var(--client-primary); }
+  .ticket-dock-body { display: grid; grid-template-columns: minmax(0,1fr); padding: 16px; }
+  .ticket-dock-mode { justify-self: start; }
+  .marquee { min-height: 520px; }
+  .marquee-content { max-width: 66%; }
+  .marquee-art,.marquee-previous { width: 100%; }
+  .marquee::before { background: linear-gradient(to right, var(--screen-scrim), transparent 90%), linear-gradient(to bottom, var(--screen-scrim),transparent 40%,var(--screen-scrim)); }
+}
+@media (max-width: 740px) {
+  :root { --cinema-bar: 64px; }
+  .cinema-width { width: calc(100% - 40px); }
+  .nav-inner { gap: 8px; }
+  .nav-inner .nex-brand img { width: auto; height: 30px; }
+  .nav-login,.nav-saved { display: none; }
+  .nav-tools { gap: 0; }
+  .nav-nex { font-size: 12px; line-height: 1; margin-right: 2px; padding: 0 12px; gap: 6px; height: 38px; }
+  .nav-menu { margin-left: 0; }
+  .marquee { min-height: clamp(500px,62svh,592px); }
+  .marquee-inner { padding-top: 116px; padding-bottom: 80px; }
+  .marquee-art,.marquee-previous { height: 85%; object-position: 54% 50%; }
+  .marquee::before {
+    background: linear-gradient(to bottom,rgb(0 0 0 / .8),rgb(0 0 0 / .5) 10%,transparent 25%, rgb(10 11 15 / .68) 46%,var(--screen-ink) 85%),
+      radial-gradient(ellipse 84% 32% at 10% 40%,var(--screen-scrim),transparent);
+  }
+  .marquee-content { max-width: 100%; }
+  .marquee-content h1 { font-size: clamp(36px, 10vw, 56px); margin: 13px 0 16px; }
+  .marquee-kicker { font-size: 10px; text-shadow: 0 1px 4px var(--screen-scrim); }
+  .marquee-meta,.marquee-meta span + span { gap: 10px; font-size: 12px; }
+  .marquee-meta b { font-size: 11px; }
+  .marquee-content p { margin-top: 12px; font-size: 13px; line-height: 1.65; -webkit-line-clamp: 2; }
+  .marquee-bottom { margin-top: 20px; }
+  .marquee-actions { flex: 1; gap: 10px; }
+  .marquee-actions :is(a,button) { flex: auto; min-height: 46px; padding: 0 10px; font-size: 13px; gap: 7px; }
+  .marquee-paging { position: absolute; right: 20px; top: 88px; gap: 4px; }
+  .marquee-paging button { width: 40px; height: 40px; background: var(--screen-scrim); }
+  .marquee-paging button:hover:enabled { background: var(--screen-ink); }
+  .slide-count { display: none; }
+  .ticket-dock { margin-top: -36px; }
+  .ticket-dock-body { gap: 12px; padding: 12px; }
+  .ticket-dock-mode { width: 100%; }
+  .ticket-dock-mode button { font-size: 12px; padding-inline: 6px; gap: 6px; height: 40px; }
+  .ticket-input { padding-left: 12px; }
+  .ticket-input input { font-size: 16px; }
+  .ticket-input input::placeholder { font-size: 13px; }
+  .ask-ticket { gap: 8px; }
+  .ask-ticket .client-primary-button { padding-inline: 12px; font-size: 13px; gap: 6px; }
+  .ask-ticket .client-primary-button span span { display: none; }
+  .ticket-input input:placeholder-shown { text-overflow: ellipsis; }
+  @media (max-width: 360px) {
+    .ask-ticket .client-primary-button { padding-inline: 10px; }
+    .ticket-input { padding-left: 9px; }
+  }
+  .manual-ticket { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .manual-ticket label,.manual-ticket label + label { background: var(--client-surface-soft); min-height: 44px; border-radius: 8px; border: 0; padding-inline: 8px; font-size: 12px; }
+  .manual-ticket label:first-child,.manual-ticket .client-primary-button { grid-column: span 2; min-height: 44px; }
+  .cinema-lineup { padding-top: 32px; }
+  .lineup-heading { margin-bottom: 18px; }
+  .lineup-heading h2 { gap: 16px; }
+  .lineup-heading button { font-size: clamp(18px,4.7vw,22px); padding-bottom: 8px; }
+  .lineup-heading a { font-size: 12px; gap: 4px; }
+  .lineup-films { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 24px; }
+  .lineup-films article:nth-child(n+5) { display: block; }
+  .catalog-film .catalog-title { font-size: 14px; margin-top: 10px; }
+  .catalog-film > div,.catalog-film > div span { gap: 4px; font-size: 11px; }
+  .catalog-cover { border-radius: 11px; }
+  .schedule-list { padding-block: 44px; }
+  .schedule-list article { align-items: flex-start; flex-direction: column; }
+  .schedule-list article > a { width: 100%; }
+  .schedule-list article div a { min-height: 44px; padding-inline: 12px; gap: 10px; }
+  .schedule-days button { flex-basis: 84px; padding: 10px; }
+  .schedule-days button strong { font-size: 15px; }
+}
+@media (max-width: 380px) {
+  .cinema-width { width: calc(100% - 32px); }
+  .nav-nex span { display: none; }
+  .lineup-heading h2 { gap: 12px; }
+  .lineup-heading a svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.client-cinema,.nex-dialog) *, .nex-dialog[open] { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

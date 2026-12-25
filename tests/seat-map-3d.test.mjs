@@ -182,7 +182,7 @@ test('getSeatPovCamera places camera at seat eye level aimed at the screen for 3
 test('video helper converts YouTube URL to embed URL', () => {
   assert.equal(
     getYoutubeEmbedUrl('https://youtu.be/TcMBFSGVi1c'),
-    'https://www.youtube.com/embed/TcMBFSGVi1c?autoplay=1',
+    'https://www.youtube-nocookie.com/embed/TcMBFSGVi1c?autoplay=1',
   );
   assert.equal(getYoutubeEmbedUrl(''), '');
 });

@@ -1,5 +1,6 @@
 import { Clock, Mail, Phone } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { demoArtwork } from '../utils/visualHelper';
 import Brand from './Client/Brand';
 
 const Footer = () => (
@@ -14,7 +15,7 @@ const Footer = () => (
         <div className="flex flex-col gap-3 text-sm text-neutral-500">
           <Link className="client-footer-link" to="/movies/now-showing">Phim đang chiếu</Link>
           <Link className="client-footer-link" to="/movies/coming-soon">Phim sắp chiếu</Link>
-          <Link className="client-footer-link" to="/profile">Vé của tôi</Link>
+          <Link className="client-footer-link" to="/profile" state={{ activeTab: 'upcoming' }}>Vé của tôi</Link>
         </div>
       </div>
       <div>
@@ -26,7 +27,7 @@ const Footer = () => (
         </ul>
       </div>
     </div>
-    <p className="mx-auto mt-10 max-w-7xl border-t border-neutral-200 pt-6 text-xs text-neutral-400">© 2026 NexCinema. Đồ án hệ thống đặt vé xem phim.</p>
+    <p className="mx-auto mt-10 max-w-7xl border-t border-neutral-200 pt-6 text-xs text-(--client-muted)">© 2026 NexCinema{demoArtwork && <> · <a className="underline" href="/films/SOURCES.md">Nguồn ảnh phim mẫu</a></>}</p>
   </footer>
 );
 

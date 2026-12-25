@@ -1,4 +1,4 @@
-import { isAislePosition, parseSeatMapStructure } from './seatMapHelper';
+import { compareRows, getSeatColumn, getSeatRow, isAislePosition, parseSeatMapStructure } from './seatMapHelper.js';
 
 export const MAX_CAPACITY_PER_BOOKING = 8;
 
@@ -29,15 +29,6 @@ export const canAddSeatWithinCapacity = (
   };
 };
 
-const getSeatRow = (seat) => seat?._row || seat?.ViTriDay || String(seat?.TenGhe || '').charAt(0);
-
-const getSeatColumn = (seat) => {
-  const raw = Number(seat?.SoThuTu ?? seat?.ViTriCot);
-  if (Number.isInteger(raw) && raw > 0) return raw;
-  const parsed = Number.parseInt(String(seat?.TenGhe || '').slice(1), 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
-};
-
 const getSeatWidth = (seat) => Math.max(1, Number(seat?.DoRongCot) || 1);
 
 const groupSeatsByRow = (seats) => {
@@ -49,7 +40,7 @@ const groupSeatsByRow = (seats) => {
     list.push(seat);
     grouped.set(row, list);
   }
-  return Array.from(grouped.entries()).sort(([a], [b]) => a.localeCompare(b));
+  return Array.from(grouped.entries()).sort(([a], [b]) => compareRows(a, b));
 };
 
 const isSeatHoldExpired = (seat, nowMs) => {
