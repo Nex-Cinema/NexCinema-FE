@@ -51,8 +51,10 @@ test('direct refund describes manual recording rather than a provider transfer',
   assert.match(renderDirect(), /Khách thử nghiệm/);
 });
 
-test('direct refund cannot submit while sending or without a reason', () => {
+test('direct refund requires a reason, a manual transfer confirmation and no submission in progress', () => {
   assert.match(renderDirect({ isSubmitting: true }), /disabled=""[^>]*><span>Đang ghi nhận/);
   assert.match(renderDirect({ refundReason: '  ' }), /disabled=""[^>]*><span>Xác nhận đã hoàn tiền/);
-  assert.doesNotMatch(renderDirect(), /disabled=""/);
+  assert.match(renderDirect(), /type="checkbox"/);
+  assert.doesNotMatch(renderDirect(), /checked=""/);
+  assert.match(renderDirect(), /disabled=""[^>]*><span>Xác nhận đã hoàn tiền/);
 });

@@ -94,9 +94,8 @@ axiosClient.interceptors.response.use(
             originalRequest.headers = originalRequest.headers || {};
             originalRequest.headers.Authorization = `Bearer ${token}`;
             return axiosClient(originalRequest);
-          })
-          .catch((err) => {
-            return Promise.reject(err);
+          }, (err) => {
+            return Promise.reject(originalRequest.stayOnPage ? { status: 401 } : err);
           });
       }
 
@@ -108,6 +107,7 @@ axiosClient.interceptors.response.use(
       if (!refreshToken) {
         clearAuthStorage();
         processQueue(error, null);
+        if (originalRequest.stayOnPage) return Promise.reject({ status: 401 });
         redirectToLoginOnce();
         const errData = error.response?.data;
         if (errData && typeof errData === "object") {
@@ -124,7 +124,7 @@ axiosClient.interceptors.response.use(
           import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api/v1";
         const response = await axios.post(`${apiBase}/auth/refresh-token`, {
           refreshToken,
-        });
+        }, { timeout: 12000 });
 
         const newAccessToken = response?.data?.data?.accessToken;
         if (!newAccessToken) {
@@ -143,6 +143,7 @@ axiosClient.interceptors.response.use(
       } catch (refreshError) {
         processQueue(refreshError, null);
         clearAuthStorage();
+        if (originalRequest.stayOnPage) return Promise.reject({ status: 401 });
         redirectToLoginOnce();
         return Promise.reject(refreshError);
       } finally {
@@ -150,6 +151,8 @@ axiosClient.interceptors.response.use(
       }
     }
 
+    // In-call authentication must preserve the live connection and hide raw response data.
+    if (originalRequest?.stayOnPage) return Promise.reject({ status: error.response?.status });
     const errData = error.response?.data;
     if (errData && typeof errData === "object") {
       return Promise.reject({ ...errData, status: error.response?.status });

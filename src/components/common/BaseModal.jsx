@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useLayoutEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -33,6 +33,7 @@ const getFocusableElements = (container) => {
 
 const BaseModal = ({
   isOpen,
+  native = false,
   onClose,
   title,
   eyebrow,
@@ -53,10 +54,10 @@ const BaseModal = ({
   const onCloseRef = useRef(onClose);
   const disableCloseRef = useRef(disableClose);
 
-  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
-  useEffect(() => { disableCloseRef.current = disableClose; }, [disableClose]);
+  useLayoutEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  useLayoutEffect(() => { disableCloseRef.current = disableClose; }, [disableClose]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen || typeof document === 'undefined') return undefined;
 
     const entry = Symbol('nex-modal');
@@ -69,9 +70,13 @@ const BaseModal = ({
     modalStack.push(entry);
 
     const panel = panelRef.current;
-    const focusables = getFocusableElements(panel);
-    if (focusables.length > 0) focusables[0].focus();
-    else panel?.focus();
+    if (native) {
+      panel.showModal();
+    } else {
+      const focusables = getFocusableElements(panel);
+      if (focusables.length > 0) focusables[0].focus();
+      else panel?.focus();
+    }
 
     const handleKeyDown = (event) => {
       if (modalStack[modalStack.length - 1] !== entry) return;
@@ -106,7 +111,8 @@ const BaseModal = ({
       }
     };
 
-    document.addEventListener('keydown', handleKeyDown, true);
+    // Native dialogs contain focus in the browser and handle Escape on the panel.
+    if (!native) document.addEventListener('keydown', handleKeyDown, true);
     return () => {
       document.removeEventListener('keydown', handleKeyDown, true);
       const wasTop = modalStack[modalStack.length - 1] === entry;
@@ -116,9 +122,10 @@ const BaseModal = ({
         document.body.style.overflow = lockedOverflow ?? '';
         lockedOverflow = null;
       }
+      if (native) panel.close();
       if (wasTop) previousFocus?.focus?.();
     };
-  }, [isOpen]);
+  }, [isOpen, native]);
 
   if (!isOpen) return null;
 
@@ -128,7 +135,28 @@ const BaseModal = ({
     if (!disableCloseRef.current) onCloseRef.current?.();
   };
 
-  const content = (
+  const content = native ? (
+    <dialog
+      ref={panelRef}
+      className={`nex-dialog ${panelClassName}`.trim()}
+      aria-label={ariaLabel || title}
+      aria-labelledby={ariaLabelledBy}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        handleClose();
+      }}
+      onCancel={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.target === panelRef.current) handleClose();
+      }}
+      onClick={event => { if (event.target === panelRef.current) handleClose(); }}
+    >
+      {children}
+    </dialog>
+  ) : (
     <div
       className={`nex-modal-layer ${layerClassName}`.trim()}
       role="dialog"
@@ -151,7 +179,7 @@ const BaseModal = ({
         data-size={size}
       >
         {!hideHeader ? (
-          <header className="nex-modal-header">
+          <div className="nex-modal-header">
             <div className="min-w-0">
               {eyebrow && (
                 <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-red-600">
@@ -179,7 +207,7 @@ const BaseModal = ({
             >
               <X size={18} />
             </button>
-          </header>
+          </div>
         ) : (
           <div />
         )}
@@ -189,9 +217,9 @@ const BaseModal = ({
         </div>
 
         {footer && (
-          <footer className="nex-modal-footer">
+          <div className="nex-modal-footer">
             {footer}
-          </footer>
+          </div>
         )}
       </div>
     </div>

@@ -16,7 +16,7 @@ axiosPublic.interceptors.response.use(
     const { success, data, message, pagination } = response.data;
     if (success) {
       if (pagination) {
-        return { data, pagination };
+        return { data, pagination, ...(response.data.ratingSummary && { ratingSummary: response.data.ratingSummary }) };
       }
       return data;
     }

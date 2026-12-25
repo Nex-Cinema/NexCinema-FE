@@ -1,28 +1,69 @@
-import { defineConfig } from 'vite'
+import process from 'node:process'
+import { existsSync, readFileSync } from 'node:fs'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
 
-export default defineConfig({
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
-  },
-  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
-  theme: {
-    extend: {
-      colors: {
-        primary: "var(--primary)",
-        "primary-hover": "var(--primary-hover)",
-        surface: "var(--surface)",
-        accent: "var(--accent)",
+const previewProxy = port => {
+  const file = process.env.NEX_PREVIEW_VOICE_KEY_FILE
+  const web = process.env.NEX_PREVIEW_WEB_ORIGIN
+  const api = process.env.NEX_PREVIEW_API_ORIGIN
+  const enabled = file && /^http:\/\/(localhost|127\.0\.0\.1):[1-9]\d{0,4}$/.test(web)
+    && api === `http://127.0.0.1:${port}`
+  return server => {
+    server.on('proxyReq', (outgoing, request) => {
+      outgoing.removeHeader('x-nex-preview')
+      if (!enabled || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress)) return
+      const { host, origin } = request.headers
+      if ('http://' + host !== web || request.headers['sec-fetch-site'] !== 'same-origin') return
+      const read = request.method === 'GET' && request.url === '/api/v1/assistant/capabilities'
+      const write = request.method === 'POST' && origin === web && /^\/api\/v1\/assistant\/preview-(call|chat)$/.test(request.url)
+      if (!read && !write) return
+      try {
+        const key = readFileSync(file, 'utf8').trim()
+        if (/^[0-9a-f]{64}$/.test(key)) outgoing.setHeader('X-Nex-Preview', key)
+      } catch { /* Missing credentials disable preview only. */ }
+    })
+  }
+}
+
+export default defineConfig(({ command, mode }) => {
+  const port = Number(loadEnv(mode, '.', 'NEX_API_PROXY_PORT').NEX_API_PROXY_PORT)
+  const configure = previewProxy(port)
+  const proxy = Number.isInteger(port) && port > 0 && port <= 65535
+    ? {
+      '/api': { target: `http://127.0.0.1:${port}`, changeOrigin: true, configure },
+      '/socket.io': { target: `http://127.0.0.1:${port}`, changeOrigin: true, ws: true },
+    }
+    : undefined
+  return {
+    // The optional, untracked films directory is served by Vite dev only.
+    define: { 'import.meta.env.NEX_DEMO_ARTWORK': command === 'serve' && existsSync('films/SOURCES.md') },
+    // Node tests spin up their own Vite SSR servers with dependency discovery off.
+    cacheDir: process.env.NODE_TEST_CONTEXT ? 'node_modules/.vite-tests' : 'node_modules/.vite',
+    // Editing test cases or notes must not reload a live microphone session.
+    server: { proxy, watch: { ignored: ['**/docs/**', '**/tests/**'] } },
+    preview: { proxy },
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
-      backgroundImage: {
-        'cinema-gradient': "linear-gradient(to top, rgba(15, 23, 42, 1), rgba(15, 23, 42, 0))",
-      }
     },
-  },
-  plugins: [react(), tailwindcss(),],
-  
+    content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
+    theme: {
+      extend: {
+        colors: {
+          primary: "var(--primary)",
+          "primary-hover": "var(--primary-hover)",
+          surface: "var(--surface)",
+          accent: "var(--accent)",
+        },
+        backgroundImage: {
+          'cinema-gradient': "linear-gradient(to top, rgba(15, 23, 42, 1), rgba(15, 23, 42, 0))",
+        }
+      },
+    },
+    plugins: [react(), tailwindcss()],
+  }
 })

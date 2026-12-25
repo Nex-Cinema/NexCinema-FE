@@ -32,3 +32,6 @@ dist-ssr
 # Local Git worktrees
 .worktrees/
 
+# Optional development artwork. Files here must never enter the production public directory.
+/films/
+/public/films/
