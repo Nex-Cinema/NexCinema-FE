@@ -26,8 +26,10 @@ async function exercise(browser, width) {
   const orders = [
     make('pending', 'CHO_THANH_TOAN'), make('rejected', 'DA_THANH_TOAN'),
     make('locked', 'CHO_HOAN_TIEN'), make('closed', 'CHO_THANH_TOAN'),
+    make('closing', 'CHO_THANH_TOAN'),
   ];
   orders[3].Phim.KhaDung = false;
+  orders[4].HetHanLuc = new Date(Date.now() + 35000).toISOString();
   const refunds = [{
     PhieuDatVe: { MaPhieuDat: 'rejected' }, MaHoanTien: 'refund-rejected', TrangThai: 'TU_CHOI',
     LyDo: 'Đổi lịch', LyDoTuChoi: 'Sai số tài khoản', SoTienHoan: 90000,
@@ -78,7 +80,11 @@ async function exercise(browser, width) {
   assert.equal(await button(card('closed'), 'Tiếp tục thanh toán').count(), 0);
   assert.equal(await button(card('closed'), 'Hủy đơn chờ').count(), 1);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await button(card('closing'), 'Tiếp tục thanh toán').waitFor();
   await audit(page, 'wallet-pending');
+  await card('closing').getByText(/sắp kết thúc/).waitFor();
+  assert.equal(await button(card('closing'), 'Tiếp tục thanh toán').count(), 0);
+  assert.equal(await button(card('closing'), 'Hủy đơn chờ').count(), 1);
   await open('locked');
   await detail.getByText(/Mã QR tạm khóa/).waitFor();
   assert.equal(await detail.locator('.ticket-code').count(), 0);
@@ -100,7 +106,11 @@ async function exercise(browser, width) {
   await button(detail, 'Tiếp tục thanh toán').click();
   const qr = page.getByRole('dialog', { name: 'Thanh toán bằng mã QR' });
   await qr.getByRole('img', { name: 'Mã QR PayOS' }).waitFor();
-  assert.match(await qr.getByRole('timer').innerText(), /^0[23]:/);
+  const timer = qr.getByRole('timer');
+  const first = await timer.innerText();
+  assert.match(first, /^0[23]:/);
+  await timer.filter({ hasText: first }).waitFor({ state: 'detached', timeout: 2300 });
+  assert((await timer.innerText()) < first, 'The resumed QR must tick independently of the three-second status poll');
   await escape();
   await button(card('pending'), 'Hủy đơn chờ').click();
   const confirm = page.getByRole('dialog', { name: 'Hủy đơn chờ thanh toán' });

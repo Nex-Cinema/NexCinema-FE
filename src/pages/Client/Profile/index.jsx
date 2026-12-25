@@ -1,6 +1,6 @@
 import PayOSModal from '../../../components/payment/PayOSModal';
 import usePendingPayment from '../../../hooks/customer/usePendingPayment';
-import useCinemaClock from '../../../hooks/customer/useCinemaClock';
+import { useWallClock } from '../../../hooks/customer/useCinemaClock';
 import useWalletList from '../../../hooks/customer/useWalletList';
 import { useState, useEffect, useRef } from 'react';
 import ReviewModal from '../MovieDetails/ReviewModal';
@@ -87,7 +87,9 @@ const Profile = () => {
   const submittingRefund = useRef(false);
 
   // ─── Computed ──────────────────────────────
-  const now = new Date();
+  const pendingTimer = bookings.some(item => item.TrangThai === 'CHO_THANH_TOAN')
+    || bookingDetail?.TrangThai === 'CHO_THANH_TOAN';
+  const now = useWallClock(true, pendingTimer ? 1000 : 60000);
 
   const upcomingTickets = bookings.filter(item => {
     const s = getShowtimeStartFromBooking(item);
@@ -152,10 +154,6 @@ const Profile = () => {
     now, refresh: refreshTickets, openDetail: handleOpenDetail, closeDetail,
     showTab: name => setTab({ name, key: location.key }),
   });
-
-  const pendingTimer = pending.order || bookings.some(item => item.TrangThai === 'CHO_THANH_TOAN')
-    || (isDetailOpen && bookingDetail?.TrangThai === 'CHO_THANH_TOAN');
-  useCinemaClock(true, pendingTimer ? 1000 : 60000);
 
   // ─── Copy ticket ID ─────────────────────────
   const handleCopyTicketId = async (id) => {
