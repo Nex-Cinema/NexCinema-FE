@@ -31,6 +31,7 @@ const previewProxy = port => {
 export default defineConfig(({ command, mode }) => {
   const port = Number(loadEnv(mode, '.', 'NEX_API_PROXY_PORT').NEX_API_PROXY_PORT)
   const configure = previewProxy(port)
+  const testing = Boolean(process.env.NODE_TEST_CONTEXT)
   const proxy = Number.isInteger(port) && port > 0 && port <= 65535
     ? {
       '/api': { target: `http://127.0.0.1:${port}`, changeOrigin: true, configure },
@@ -40,10 +41,8 @@ export default defineConfig(({ command, mode }) => {
   return {
     // The optional, untracked films directory is served by Vite dev only.
     define: { 'import.meta.env.NEX_DEMO_ARTWORK': command === 'serve' && existsSync('films/SOURCES.md') },
-    // Node tests spin up their own Vite SSR servers with dependency discovery off.
-    cacheDir: process.env.NODE_TEST_CONTEXT ? 'node_modules/.vite-tests' : 'node_modules/.vite',
     // Editing test cases or notes must not reload a live microphone session.
-    server: { proxy, watch: { ignored: ['**/docs/**', '**/tests/**'] } },
+    server: { proxy, watch: testing ? null : { ignored: ['**/docs/**', '**/tests/**'] } },
     preview: { proxy },
     resolve: {
       alias: {
@@ -64,6 +63,17 @@ export default defineConfig(({ command, mode }) => {
         }
       },
     },
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(), tailwindcss(),
+      // Each Node test starts an SSR server. React adds browser dependencies
+      // during configuration, so disable prebundling after its plugin runs.
+      testing && {
+        name: 'nex-ssr-tests',
+        enforce: 'post',
+        config(config) {
+          config.optimizeDeps = { ...config.optimizeDeps, noDiscovery: true, include: [] }
+        },
+      },
+    ],
   }
 })
