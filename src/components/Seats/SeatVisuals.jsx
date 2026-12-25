@@ -37,23 +37,24 @@ export const CoupleSeatIcon = ({ className = '', strokeClassName = '' }) => (
   </svg>
 );
 
-export const CinemaSeat = ({ label, typeName, state = 'available', selected = false, onClick, disabled = false, compact = false, showLabel = true, className = '', title }) => {
+export const CinemaSeat = ({ label, typeName, state = 'available', selected = false, warning = false, onClick, disabled = false, compact = false, showLabel = true, className = '', title }) => {
   const kind = getSeatKind(typeName);
   const tone = selected ? seatStates.selected : seatStates[state] || seatKinds[kind];
   const Icon = kind === 'couple' ? CoupleSeatIcon : SeatIcon;
   const dimensions = compact
     ? kind === 'couple' ? 'h-9 w-20' : 'size-9'
     : kind === 'couple' ? 'h-11 w-24' : 'size-11';
+  const warningRing = warning ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-white' : '';
 
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-label={`Ghế ${label}, ${typeName || 'Thường'}`}
+      aria-label={`Ghế ${label}, ${typeName || 'Thường'}${warning ? ' (đang để trống lẻ)' : ''}`}
       aria-pressed={selected}
       title={title}
-      className={`group relative flex shrink-0 select-none items-center justify-center rounded-xl bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626] focus-visible:ring-offset-2 ${dimensions} ${disabled ? 'cursor-not-allowed' : 'cursor-pointer transition-transform duration-300 ease-[cubic-bezier(.32,.72,0,1)] hover:-translate-y-1'} ${className}`}
+      className={`group relative flex shrink-0 select-none items-center justify-center rounded-xl bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626] focus-visible:ring-offset-2 ${dimensions} ${warningRing} ${disabled ? 'cursor-not-allowed' : 'cursor-pointer transition-transform duration-300 ease-[cubic-bezier(.32,.72,0,1)] hover:-translate-y-1'} ${className}`}
     >
       <Icon className={`absolute inset-0 size-full ${tone.icon}`} strokeClassName={tone.stroke} />
       {showLabel && <span className={`relative z-10 font-mono text-[9px] font-black tracking-tighter ${tone.text}`}>{label}</span>}
