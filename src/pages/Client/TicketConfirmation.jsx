@@ -4,7 +4,7 @@ import { ArrowRight, Check, CheckCircle, Copy, Info, RefreshCw } from 'lucide-re
 import { QRCodeSVG } from 'qrcode.react';
 import { getBookingDetail } from '../../api/bookingHistoryApi';
 import SaveTicket from '../../components/Client/SaveTicket';
-import TicketCalendar from '../../components/Client/TicketCalendar';
+import TicketCalendar, { CalendarInvitationHint } from '../../components/Client/TicketCalendar';
 import ReviewTicket from '../../components/payment/ReviewTicket';
 import { formatVND } from '../../utils/formatHelper';
 import { formatShowtimeTime } from '../../utils/showtimeHelper';
@@ -94,6 +94,7 @@ const TicketConfirmation = ({
         <button type="button" onClick={() => navigate('/profile', { state: { activeTab: 'upcoming' } })}
           className="client-primary-button sm:ml-auto">Xem vé của tôi <ArrowRight size={17} /></button>
       </div>
+      <CalendarInvitationHint booking={booking} />
       <details className="mt-5 border-y border-neutral-200 py-1 text-sm">
         <summary className="cursor-pointer py-3 font-semibold">Chi tiết vé</summary>
         <dl className="grid gap-3 pb-4 text-neutral-700">

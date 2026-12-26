@@ -69,3 +69,18 @@ test('calendar escapes text, folds UTF-8 accurately and handles a movie ending a
   assert.ok(calendar.replaceAll('\r\n ', '').includes('Phim\\, có\\; dấu \\\\ và xuống dòng\\nBEGIN:VEVENT ' + '⚡Đêm'.repeat(40)));
   assert.match(calendar, /DTEND:20261227T182100Z/);
 });
+test('calendar downloads share the invitation UID without exposing the attendee or asking for another RSVP', () => {
+  const UID = '26ed08ec-dc8a-4c39-b8d6-74ec27cc7c52@example.test';
+  for (const booking of [summary, detail]) {
+    for (const TrangThai of ['CHO_GUI', 'DA_GUI', 'KHONG_GUI']) {
+      const event = ticketCalendar({ ...booking, LoiMoiLich: { UID, TrangThai } }, now);
+      assert.ok(event.includes('UID:' + UID + '\r\n'));
+      assert.doesNotMatch(event, /ATTENDEE|ORGANIZER|METHOD:REQUEST|customer-reservation|QR_/);
+    }
+  }
+  const legacy = ticketCalendar(summary, now);
+  assert.match(legacy, /UID:slot-2@nexcinema.local/);
+  assert.equal(ticketCalendar({ ...summary, LoiMoiLich: { UID: UID + '\r\nBEGIN:VEVENT' } }, now), legacy);
+  assert.equal(ticketCalendar({ ...summary, MaPhieuDat: UID.split('@')[0], LoiMoiLich: { UID } }, now), legacy);
+  assert.equal(ticketCalendar({ ...summary, GiaLap: true, LoiMoiLich: { UID } }, now), ticketCalendar({ ...summary, GiaLap: true }, now));
+});

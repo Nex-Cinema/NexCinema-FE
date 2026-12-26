@@ -3,7 +3,7 @@ import { Check, Copy, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import BaseModal from '../../../components/common/BaseModal';
 import SaveTicket from '../../../components/Client/SaveTicket';
-import TicketCalendar from '../../../components/Client/TicketCalendar';
+import TicketCalendar, { CalendarInvitationHint } from '../../../components/Client/TicketCalendar';
 import { formatVND, formatDateTime } from '../../../utils/formatHelper';
 import { ticketActions } from '../../../utils/ticketActions';
 import { formatCinemaDateTime } from '../../../utils/cinemaCalendar';
@@ -80,6 +80,7 @@ const BookingDetailModal = ({
                   <SaveTicket booking={booking} className="w-full sm:w-auto" />
                   <TicketCalendar booking={booking} className="client-secondary-button w-full sm:w-auto" />
                 </div>}
+                <CalendarInvitationHint booking={booking} />
                 {!paid && <div className="wallet-actions">
                   <PendingPaymentActions booking={booking} now={now} start={start} refund={refund} {...pendingActions} />
                 </div>}

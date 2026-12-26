@@ -20,6 +20,16 @@ const fold = (line) => {
   return result;
 };
 
+// Email and manual download describe one event. Older bookings keep their showtime UID.
+export const calendarInvitation = (booking) => {
+  if (booking?.TrangThai !== 'DA_THANH_TOAN' || booking.GiaLap || booking.demo) return null;
+  const invite = booking.LoiMoiLich;
+  if (!invite || typeof invite.UID !== 'string') return null;
+  const uid = /^([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})@[a-z0-9.-]+$/i.exec(invite.UID);
+  if (!uid || uid[1].toLowerCase() === String(booking.MaPhieuDat).toLowerCase()) return null;
+  return invite;
+};
+
 export const ticketCalendar = (booking, now = new Date()) => {
   if (booking?.TrangThai !== 'DA_THANH_TOAN') return '';
   const start = getShowtimeStartFromBooking(booking);
@@ -32,7 +42,7 @@ export const ticketCalendar = (booking, now = new Date()) => {
   const room = show.TenPhong ?? show.PhongChieu?.TenPhong;
   const seats = booking.DanhSachGhe ?? booking.ChiTietDatVes?.map(ticket => ticket.Ghe?.TenGhe);
   // Never put an admission credential or a booking identifier in a calendar.
-  const uid = encodeURIComponent(show.MaSuatChieu);
+  const uid = calendarInvitation(booking)?.UID ?? `${encodeURIComponent(show.MaSuatChieu)}@nexcinema.local`;
   const notes = [
     (booking.demo || booking.GiaLap) && 'Vé thử cục bộ',
     seats?.length && `Ghế ${seats.join(', ')}`,
@@ -40,7 +50,7 @@ export const ticketCalendar = (booking, now = new Date()) => {
   ].filter(Boolean).join('\n');
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//NexCinema//Tickets//VI',
-    'BEGIN:VEVENT', `UID:${uid}@nexcinema.local`, `DTSTAMP:${stamp(now)}`,
+    'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp(now)}`,
     `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`,
     `SUMMARY:${text(movie.TenPhim)}`, `LOCATION:${text(['NexCinema', room].filter(Boolean).join(' · '))}`,
     `DESCRIPTION:${text(notes)}`, 'CLASS:PRIVATE', 'END:VEVENT', 'END:VCALENDAR', '',
