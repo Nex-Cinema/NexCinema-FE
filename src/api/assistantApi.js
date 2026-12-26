@@ -6,9 +6,11 @@ export const capabilities = signal => axiosPublic.get('/assistant/capabilities',
 
 export const planVisit = (input, signal) => axiosPublic.post('/assistant/plan', input, { signal, timeout: 12000 });
 
-export const discuss = (input, context, signal, preview) => preview
-  ? axiosPublic.post('/assistant/preview-chat', { input, context }, { signal, timeout: 17000 })
-  : axiosClient.post('/assistant/chat', { input, context }, { signal, timeout: 17000 });
+export const discuss = (input, context, signal, preview) => {
+  if (preview) return axiosPublic.post('/assistant/preview-chat', { input, context }, { signal, timeout: 17000 });
+  const hasToken = Boolean(localStorage.getItem('accessToken'));
+  return (hasToken ? axiosClient : axiosPublic).post('/assistant/chat', { input, context }, { signal, timeout: 17000 });
+};
 
 export const transcribe = (samples, signal) => axiosPublic.post('/assistant/listen', samples, {
   signal, timeout: 18000, headers: { 'Content-Type': 'application/octet-stream' },

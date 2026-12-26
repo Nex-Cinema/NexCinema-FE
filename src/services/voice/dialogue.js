@@ -1,9 +1,14 @@
 import { validSeatAction } from './seatSelection.js';
 
-// An anonymous visitor to the regular cinema never gets a paid session.
+// An anonymous visitor to the regular cinema never gets a paid voice session.
 // The private demo can separately authorize conversation without customer data.
 export const canTalk = modes => Boolean(modes?.realtime && (modes.privateVoice ||
   (localStorage.getItem('accessToken') && localStorage.getItem('userRole') === 'CUSTOMER')));
+
+// Text chat is open to guests and customers when the LLM key is configured.
+// ADMIN accounts stay blocked (matching backend 403) so chat falls back cleanly.
+export const canChat = modes => Boolean(modes?.realtime && (modes.privateVoice ||
+  localStorage.getItem('userRole') !== 'ADMIN'));
 
 const order = ['first', 'second', 'third'];
 
@@ -31,10 +36,11 @@ export const ticketFacts = result => ({
   offers: result.offers.map(summarize),
 });
 
-export const dialogueContext = (messages, plan) => {
+export const dialogueContext = (messages, plan, maxHistory = 8) => {
+  const maxLen = maxHistory > 8 ? 1200 : 450;
   // A raw ASR guess isn't a user-authored message to replay into the model.
-  const history = messages.filter(m => m.text && !m.interrupted && !(m.turn && m.spoken && m.role === 'user')).slice(-8).map(({ role, text }) => ({
-    role, text: text.slice(0, 450),
+  const history = messages.filter(m => m.text && !m.interrupted && !(m.turn && m.spoken && m.role === 'user')).slice(-maxHistory).map(({ role, text }) => ({
+    role, text: text.slice(0, maxLen),
   }));
   const selected = reviewOffer(plan, 'selected');
   const film = selected?.movie.title || plan.movieTitle;

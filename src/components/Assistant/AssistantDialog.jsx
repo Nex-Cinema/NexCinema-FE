@@ -2,10 +2,12 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { useNavigate } from 'react-router-dom';
 import { ArrowUp, ArrowUpRight, AudioLines, Mic, Pencil, PhoneCall, RotateCcw, SlidersHorizontal, UsersRound, X } from 'lucide-react';
 import useAssistant from '../../hooks/customer/useAssistant';
+import { isCustomer } from '../../api/authApi';
 import { criteriaFor, reviewRequest } from '../../utils/assistantHelper';
 import { changeSurface } from '../../utils/viewMotion';
 import BaseModal from '../common/BaseModal';
-import TicketProposal from './TicketProposal';
+import ChatMarkdown from './ChatMarkdown';
+import ChatInlineCards from './ChatInlineCards';
 import CallScreen, { CallBar } from './CallScreen';
 import MicrophonePicker from './MicrophonePicker';
 import CallBooking from './CallBooking';
@@ -14,12 +16,23 @@ import CallSeats from './CallSeats';
 
 const BookingFlow = lazy(() => import('../../pages/Client/MovieDetails/BookingFlow'));
 
-const starters = ['Inception có khó hiểu không? Đừng kể kết nhé.', 'Rạp mình đang chiếu phim gì?', 'Hai vé tối nay, dưới 250k'];
+const llmStarters = [
+  'Rạp mình đang chiếu & sắp chiếu phim gì?',
+  'Tìm 2 vé tối nay, ghế giữa, dưới 250k',
+  'Chính sách giữ ghế và hoàn tiền thế nào?',
+  'Inception có khó hiểu không? Đừng kể kết nhé.',
+];
+const basicStarters = [
+  'Phim sắp chiếu',
+  'Rạp đang chiếu phim gì?',
+  'Hai vé tối nay dưới 250k',
+  'Chính sách giữ ghế và hoàn tiền',
+];
 const refinements = ['Rẻ nhất', 'Ghế giữa', 'Nội dung phim', 'Ghế đôi', 'Phim tương tự', 'Ghế VIP', 'Phim khác', 'Gần lối đi'];
 
 const AssistantDialog = ({ request, history, onClose }) => {
   const navigate = useNavigate();
-  const { plan, pending, messages, voice, send: query, reset, error, retry, choose, editable, amend,
+  const { plan, pending, messages, voice, send: query, reset, error, retry, editable, amend,
     reservation, seating, showSeats, prepare } = useAssistant(request, history);
   const { booking } = reservation;
   const mapVisible = Boolean(seating.room?.visible);
@@ -39,7 +52,6 @@ const AssistantDialog = ({ request, history, onClose }) => {
     viewport.addEventListener('resize', fit);
     return () => viewport.removeEventListener('resize', fit);
   }, []);
-  const [more, setMore] = useState(false);
   const inCall = voice.status !== 'off';
   const active = Boolean(messages.length);
   const [picker, setPicker] = useState(null);
@@ -47,17 +59,12 @@ const AssistantDialog = ({ request, history, onClose }) => {
   const fullCall = inCall && (!collapsed || collapsed !== voice.session);
   const prepareVisible = inCall && voice.ticketVisible && !pending && !error
     ? () => prepare('selected') : undefined;
-  const pickOffer = showtimeId => {
-    choose(showtimeId);
-    const index = plan.offers.findIndex(item => item.showtimeId === showtimeId);
-    if (index >= 0) voice.inform(`Cập nhật từ ứng dụng. Người dùng vừa chọn phương án thứ ${index + 1} trên màn hình. Chưa giữ ghế.`);
-  };
   const pickMic = () => setPicker(inCall ? voice.session : 'before');
   const hideMic = () => changeSurface('mic-close', () => setPicker(null));
   const start = (realtime, browser) => changeSurface('dial', () => {
     if (frame.current?.isConnected && !document.hidden) voice.start(realtime, browser);
   });
-  const hangUp = () => voice.stop(reset => changeSurface('hangup', reset));
+  const hangUp = () => voice.stop(resetCall => changeSurface('hangup', resetCall));
   const minimize = () => changeSurface('minimize', () => setCollapsed(voice.session));
   const expand = () => changeSurface('expand', () => setCollapsed(null));
   const { preferences } = plan;
@@ -68,17 +75,24 @@ const AssistantDialog = ({ request, history, onClose }) => {
     }
     return query(...args);
   };
-  const compare = () => send('So sánh');
+  const compare = () => send('So sánh', undefined, undefined, true);
   const realTime = voice.liveAvailable;
-  const hasTicket = Boolean(error || plan.heading || plan.offers.length);
+  const llmChatActive = Boolean(voice.modes?.realtime && localStorage.getItem('userRole') !== 'ADMIN');
+  const basicMode = Boolean(voice.modes && !voice.modes.realtime);
+  const starters = llmChatActive ? llmStarters : basicStarters;
+  const customerLoggedIn = isCustomer();
+  const hasFilters = Boolean(plan.offers?.length || plan.movieTitle || criteriaFor(plan).length > 0);
+
+  // Always auto-scroll smoothly to the newest message at the bottom like a chatbot.
   useLayoutEffect(() => {
-    if (!log.current) return;
-    if (hasTicket && window.matchMedia('(max-width: 760px)').matches) log.current.closest('.concierge-body').scrollTop = 0;
-    else log.current.scrollTop = log.current.scrollHeight;
-  }, [messages, pending, more, fullCall, hasTicket]);
+    if (!log.current || fullCall) return;
+    log.current.scrollTop = log.current.scrollHeight;
+  }, [messages, pending, error, fullCall]);
+
   useLayoutEffect(() => {
     if (!fullCall && inCall && !booking && !mapVisible) frame.current?.querySelector('.mini-resume')?.focus({ preventScroll: true });
   }, [fullCall, inCall, booking, mapVisible]);
+
   const close = () => {
     voice.stop(() => changeSurface('dismiss', () => onClose({ plan, messages })));
   };
@@ -110,7 +124,6 @@ const AssistantDialog = ({ request, history, onClose }) => {
   const restart = () => {
     setCorrection(null);
     setDraft('');
-    setMore(false);
     reset();
   };
   const submit = (event) => {
@@ -122,7 +135,6 @@ const AssistantDialog = ({ request, history, onClose }) => {
     else send(draft.trim(), undefined, undefined, true);
     setCorrection(null);
     setDraft('');
-    setMore(false);
   };
   function review(offer) {
     if (inCall) {
@@ -132,9 +144,17 @@ const AssistantDialog = ({ request, history, onClose }) => {
     onClose({ plan, messages });
     navigate(`/booking/${offer.showtimeId}`, { state: { ticketSelection: reviewRequest(offer) } });
   }
+  const openMovie = (movieId) => {
+    onClose({ plan, messages });
+    navigate(`/movie/${movieId}`);
+  };
+  const openBookings = (tab) => {
+    onClose({ plan, messages });
+    navigate('/profile', { state: { activeTab: tab } });
+  };
   const removeFilter = (fields) => {
     const next = { ...preferences };
-    fields.forEach(field => delete next[field]);
+    fields.forEach(f => delete next[f]);
     send('', next);
   };
 
@@ -170,9 +190,10 @@ const AssistantDialog = ({ request, history, onClose }) => {
       {micPicker}
     </BaseModal>;
   }
+
   return (
     <BaseModal native isOpen panelClassName={booking || mapVisible ? 'concierge in-call call-workspace' :
-      fullCall ? 'concierge in-call' : hasTicket ? 'concierge' : 'concierge just-chat'}
+      fullCall ? 'concierge in-call' : 'concierge chat-drawer'}
       ariaLabel="Trợ lý đặt vé Nex AI" onClose={booking || mapVisible ? backFromBooking : close}>
       <div ref={frame} className="concierge-frame">
         {booking || mapVisible ? <div className="call-booking">
@@ -186,63 +207,100 @@ const AssistantDialog = ({ request, history, onClose }) => {
           fullCall ? <CallScreen voice={voice} pickMic={pickMic} minimize={minimize} hangUp={hangUp}
             messages={messages} plan={plan} pending={pending} error={error} onPrepare={prepareVisible} onMap={showSeats} /> : <>
           <header className="concierge-header">
-            <div className="assistant-mark"><AudioLines size={23} /></div>
-            <div><h2>Nex AI</h2><p>Trò chuyện về phim</p></div>
-            <button type="button" onClick={restart} className="restart-chat" aria-label="Tìm lại từ đầu" title="Tìm lại từ đầu">
-              <RotateCcw size={16} /><span>Tìm lại</span>
+            <div className="assistant-mark"><AudioLines size={21} /></div>
+            <div className="drawer-title">
+              <h2>Nex AI</h2>
+              <p>{llmChatActive ? 'Trợ lý điện ảnh & đặt vé' : basicMode ? 'Chế độ trợ lý cơ bản' : 'Đang kết nối…'}</p>
+            </div>
+            {(realTime || voice.modes?.local) && !inCall && (
+              <button type="button" onClick={() => start(Boolean(realTime))} className="header-call-btn"
+                title={realTime ? 'Gọi thoại Nex AI' : voice.source} aria-label="Gọi Nex AI">
+                <PhoneCall size={15} /><span>Gọi</span>
+              </button>
+            )}
+            <button type="button" onClick={restart} className="restart-chat" aria-label="Cuộc trò chuyện mới" title="Cuộc trò chuyện mới">
+              <RotateCcw size={15} /><span>Mới</span>
             </button>
-            <button type="button" className="icon-control" aria-label="Đóng trợ lý" onClick={close}><X size={21} /></button>
+            <button type="button" className="icon-control" aria-label="Đóng trợ lý" onClick={close}><X size={20} /></button>
           </header>
-          <div className="concierge-body">
+          {basicMode && (
+            <div className="drawer-mode-banner" role="note">
+              Chế độ cơ bản · Tra phim đang/sắp chiếu, suất chiếu, giá vé và chính sách rạp.
+            </div>
+          )}
+          <div className="concierge-body drawer-body">
             <div className="conversation">
               <div className="conversation-log" ref={log} tabIndex={0} role="log" aria-label="Hội thoại">
                 {!active && !inCall && <div className="conversation-welcome">
-                  <h3>Dạo này bạn mê phim gì?</h3>
-                  <p>Kể mình nghe về bộ phim bạn vừa xem. Hoặc cùng chọn một phim cho tối nay nhé.</p>
+                  <h3>Mình giúp gì được cho bạn?</h3>
+                  <p>{llmChatActive
+                    ? 'Hỏi về phim đang/sắp chiếu, review, chính sách rạp, vé của bạn hoặc tìm suất chiếu nhanh.'
+                    : 'Tra phim đang/sắp chiếu, tìm suất & ghế liền nhau, hoặc xem chính sách giữ ghế và hoàn tiền.'}</p>
                   <div>
                     {starters.map(text => <button type="button" key={text} onClick={() => send(text, undefined, undefined, true)}>
-                      {text}<ArrowUpRight size={17} />
+                      <span>{text}</span><ArrowUpRight size={16} />
                     </button>)}
                   </div>
                 </div>}
-                {hasTicket && messages.length > 2 && <button className="mobile-history" type="button" onClick={() => setMore(!more)}>{more ? 'Thu gọn hội thoại' : 'Xem tin nhắn trước'}</button>}
-                {messages.map(({ role, text, spoken, turn, uncertain }, index) => (
-                  <div key={index} className={`message ${role} ${hasTicket && index < messages.length - 2 && !more ? 'is-old' : ''}`}>
-                    {role === 'assistant' && <AudioLines size={18} aria-label="Nex" />}
-                    {role === 'user' && spoken && index === lastUser && editable?.text === text && editable.turn === turn && !pending &&
+                {messages.map((msg, index) => (
+                  <div key={index} className={`message ${msg.role}`}>
+                    {msg.role === 'assistant' && <AudioLines size={17} aria-label="Nex" />}
+                    {msg.role === 'user' && msg.spoken && index === lastUser && editable?.text === msg.text && editable.turn === msg.turn && !pending &&
                       <button type="button" aria-label="Sửa câu vừa nói" className="edit-speech" title="Sửa câu vừa nói" onClick={editSpeech}>
                         <Pencil size={14} />
                       </button>}
-                    <p>{spoken && role === 'user' && <Mic size={13} aria-label={turn ? 'Bản chép tự động' : 'Giọng nói'} />}{text}
-                      {uncertain && <small className="speech-uncertain">Có thể chưa nghe rõ</small>}
-                    </p>
+                    {msg.role === 'user' ? (
+                      <p>
+                        {msg.spoken && <Mic size={13} aria-label={msg.turn ? 'Bản chép tự động' : 'Giọng nói'} />}
+                        {msg.text}
+                        {msg.uncertain && <small className="speech-uncertain">Có thể chưa nghe rõ</small>}
+                      </p>
+                    ) : (
+                      <div className="assistant-bubble">
+                        <ChatMarkdown text={msg.text} />
+                        <ChatInlineCards
+                          message={msg}
+                          pending={pending}
+                          isCustomer={customerLoggedIn}
+                          onReview={review}
+                          onAlternative={option => send('', option.preferences, option.label)}
+                          onCompare={compare}
+                          onOpenMovie={openMovie}
+                          onFindShowtimes={title => send(`Tìm suất phim ${title}`, undefined, undefined, true)}
+                          onOpenBookings={openBookings}
+                        />
+                      </div>
+                    )}
                   </div>
                 ))}
-                {pending && active && <span role="status" className="plan-loading">Nex AI đang nghĩ…</span>}
+                {error && (
+                  <div className="drawer-error" role="alert">
+                    <p>{error}</p>
+                    <button type="button" onClick={retry}>Thử lại</button>
+                  </div>
+                )}
+                {pending && active && <span role="status" className="plan-loading">Nex AI đang trả lời…</span>}
               </div>
-              {hasTicket && <div className="criteria">
-                <label><UsersRound size={14} /><select disabled={pending} value={preferences.people || 2} aria-label="Số người"
+              {hasFilters && <div className="criteria">
+                <label><UsersRound size={13} /><select disabled={pending} value={preferences.people || 2} aria-label="Số người"
                   onChange={event => send('', { ...preferences, people: Number(event.target.value) })}>
                   {Array.from({ length: 8 }, (_, i) => <option key={i} value={i + 1}>{i + 1} người</option>)}
                 </select></label>
                 {criteriaFor(plan).map(([key, label, ...related]) => (
                   <button key={key} type="button" disabled={pending} onClick={() => removeFilter([key, ...related])} aria-label={`Bỏ lọc ${label}`}>
-                    <span>{label}</span><X size={13} />
+                    <span>{label}</span><X size={12} />
                   </button>
                 ))}
               </div>}
             </div>
-            {hasTicket && <TicketProposal
-              plan={plan} pending={pending} voiceHint={inCall && voice.modes?.local && !voice.cloudCall} onCompare={compare} onAlternative={option => send('', option.preferences, option.label)}
-              error={error} onRetry={retry} onReset={restart} onReview={review} onChoose={pickOffer} onPrepare={prepareVisible} />}
             <div className="conversation-input">
               {correcting && <div className="editing-speech">
                 <span><Pencil size={13} /> Sửa câu vừa nói</span>
                 <button type="button" onClick={cancelEdit}>Hủy sửa</button>
               </div>}
-              {hasTicket && active && !inCall && !correcting && <div className="refinements">
-                {plan.offers.length > 1 && <button type="button" className="compare-mobile" onClick={compare} disabled={pending}>So sánh</button>}
-                {refinements.map(label => <button disabled={pending} key={label} type="button" onClick={() => send(label)}>{label}</button>)}
+              {hasFilters && active && !inCall && !correcting && <div className="refinements">
+                {plan.offers?.length > 1 && <button type="button" onClick={compare} disabled={pending}>So sánh</button>}
+                {refinements.map(label => <button disabled={pending} key={label} type="button" onClick={() => send(label, undefined, undefined, true)}>{label}</button>)}
               </div>}
               {voice.browserPrompt && (
                 <div className="mic-choice" role="group" aria-label="Dùng mic của trình duyệt">
@@ -259,23 +317,19 @@ const AssistantDialog = ({ request, history, onClose }) => {
               </p>}
               {inCall && <CallBar voice={voice} expand={expand} pickMic={pickMic} hangUp={hangUp} />}
               <form onSubmit={submit} className="conversation-form">
-                <input ref={field} autoComplete="off" placeholder={inCall ? 'Nhắn trong cuộc gọi…' : 'Nhắn cho Nex…'} value={draft} maxLength={320}
+                <input ref={field} autoComplete="off" placeholder={inCall ? 'Nhắn trong cuộc gọi…' : 'Hỏi phim, suất chiếu, chính sách…'} value={draft} maxLength={320}
                   aria-label="Nhắn cho Nex" onChange={event => setDraft(event.target.value)} />
-                {draft.trim() ? <button type="submit" className="icon-control" disabled={voice.cloudCall && ['starting', 'reconnecting'].includes(voice.status)} aria-label="Gửi tin nhắn"><ArrowUp size={21} /></button>
+                {draft.trim() ? <button type="submit" className="icon-control" disabled={voice.cloudCall && ['starting', 'reconnecting'].includes(voice.status)} aria-label="Gửi tin nhắn"><ArrowUp size={20} /></button>
                   : !inCall && !voice.browserPrompt && !correcting && <button type="button" className="icon-control" disabled={pending}
                     onClick={() => start(true)} aria-label="Bật mic">
-                    <Mic size={20} />
+                    <Mic size={19} />
                   </button>}
               </form>
-              {!inCall && <div className="speech-source">
-                {(realTime || voice.modes?.local) && <button type="button" className="choose-mic" aria-label="Chọn mic" onClick={pickMic}>
-                  <SlidersHorizontal size={16} /><span>{voice.micLabel || 'Chọn mic'}</span>
-                </button>}
-                {realTime || voice.modes?.local ? <button type="button" className="start-call"
-                  title={realTime ? 'Âm thanh cuộc gọi được xử lý trên đám mây' : voice.source}
-                  onClick={() => start(Boolean(realTime))}>
-                  <PhoneCall size={16} />{realTime ? 'Gọi Nex AI' : 'Nói với Nex'}
-                </button> : <span>{voice.source}</span>}
+              {!inCall && (realTime || voice.modes?.local) && <div className="speech-source">
+                <button type="button" className="choose-mic" aria-label="Chọn mic" onClick={pickMic}>
+                  <SlidersHorizontal size={14} /><span>{voice.micLabel || 'Chọn mic'}</span>
+                </button>
+                <span className="drawer-privacy">Chỉ đọc · Không tự giữ/hủy vé</span>
               </div>}
               {!inCall && voice.health && <details className="call-report">
                 <summary>Chi tiết cuộc gọi · {voice.health.code}</summary>
@@ -283,7 +337,6 @@ const AssistantDialog = ({ request, history, onClose }) => {
                   {voice.health.metrics.unclear > 0 && ' Có ' + voice.health.metrics.unclear + ' lượt chưa chép rõ.'}</p>
                 <p>Chữ có biểu tượng mic là bản chép tự động. Nhật ký kỹ thuật chỉ lưu số liệu cuộc gọi.</p>
               </details>}
-              {!hasTicket && !inCall && realTime && !voice.health && <p className="call-note">Cuộc gọi hai chiều · Âm thanh và tin nhắn được xử lý trên đám mây.</p>}
             </div>
           </div>
         </>}

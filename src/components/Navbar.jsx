@@ -6,6 +6,7 @@ import axiosClient from '../api/axiosClient';
 import Brand from './Client/Brand';
 import FilmFinder from './Client/FilmFinder';
 import useSavedMovies from '../hooks/customer/useSavedMovies';
+import { clearAssistantSession } from '../utils/assistantStorage';
 
 const navItems = [
   ['/', 'Trang chủ'], ['/movies/now-showing', 'Phim đang chiếu'], ['/movies/coming-soon', 'Sắp chiếu'],
@@ -46,6 +47,7 @@ const Navbar = ({ onOpenAssistant }) => {
       // The local session is cleared even if it has already expired.
     } finally {
       ['accessToken', 'refreshToken', 'userRole', 'userName', 'userCode', 'userInfo'].forEach(key => localStorage.removeItem(key));
+      clearAssistantSession();
       toast.success('Đã đăng xuất', { id: toastId });
       navigate('/login');
     }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerTool, carryConversation, dialogueContext, requestedPeriod, reviewOffer, ticketFacts } from '../src/services/voice/dialogue.js';
+import { answerTool, canChat, carryConversation, dialogueContext, requestedPeriod, reviewOffer, ticketFacts } from '../src/services/voice/dialogue.js';
 
 const show = {
   showtimeId: 'private-showtime', movie: { title: 'Phim A', id: 'private-movie' },
@@ -100,4 +100,26 @@ test('an omitted evening in a paraphrase is recovered without changing a negated
   await answerTool({ name: 'find_tickets', arguments: '{"message":"ngày mai 2 người","period":"unspecified"}' },
     (message, period) => { request = [message, period]; return { offers: [] }; }, undefined, 'Tối mai hai người nhé');
   assert.deepEqual(request, ['ngày mai 2 người', 'evening']);
+});
+
+test('canChat opens LLM text chat to guests and customers while blocking admin', () => {
+  const prev = globalThis.localStorage;
+  const store = new Map();
+  globalThis.localStorage = { getItem: k => store.get(k) ?? null };
+  try {
+    assert.equal(canChat({ realtime: false }), false);
+    assert.equal(canChat({ realtime: true }), true);
+    store.set('userRole', 'CUSTOMER');
+    assert.equal(canChat({ realtime: true }), true);
+    store.set('userRole', 'ADMIN');
+    assert.equal(canChat({ realtime: true }), false);
+    assert.equal(canChat({ realtime: true, privateVoice: true }), true);
+  } finally {
+    if (prev === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prev;
+  }
+  const longHistory = Array.from({ length: 20 }, (_, i) => ({ role: 'user', text: `${i}:` + 'a'.repeat(700) }));
+  const ctx = dialogueContext(longHistory, { offers: [] }, 16);
+  assert.equal(ctx.history.length, 16);
+  assert.equal(ctx.history[0].text.length, 702);
 });
