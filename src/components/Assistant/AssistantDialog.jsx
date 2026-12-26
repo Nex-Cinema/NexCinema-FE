@@ -79,8 +79,17 @@ const AssistantDialog = ({ request, history, onClose }) => {
   const realTime = voice.liveAvailable;
   const llmChatActive = Boolean(voice.modes?.realtime && localStorage.getItem('userRole') !== 'ADMIN');
   const basicMode = Boolean(voice.modes && !voice.modes.realtime);
-  const starters = llmChatActive ? llmStarters : basicStarters;
   const customerLoggedIn = isCustomer();
+  const starters = llmChatActive
+    ? (customerLoggedIn
+        ? [
+            'Vé vừa thanh toán của tôi',
+            'Lịch sử đặt vé & thống kê của tôi',
+            'Rạp mình đang chiếu & sắp chiếu phim gì?',
+            'Tìm 2 vé tối nay, ghế giữa, dưới 250k',
+          ]
+        : llmStarters)
+    : basicStarters;
   const hasFilters = Boolean(plan.offers?.length || plan.movieTitle || criteriaFor(plan).length > 0);
 
   // Always auto-scroll smoothly to the newest message at the bottom like a chatbot.
@@ -298,6 +307,12 @@ const AssistantDialog = ({ request, history, onClose }) => {
                 <span><Pencil size={13} /> Sửa câu vừa nói</span>
                 <button type="button" onClick={cancelEdit}>Hủy sửa</button>
               </div>}
+              {llmChatActive && customerLoggedIn && !inCall && !correcting && (
+                <div className="refinements personal-chips">
+                  <button disabled={pending} type="button" onClick={() => send('Vé vừa thanh toán của tôi', undefined, undefined, true)}>Vé vừa thanh toán</button>
+                  <button disabled={pending} type="button" onClick={() => send('Lịch sử đặt vé của tôi', undefined, undefined, true)}>Lịch sử đặt vé</button>
+                </div>
+              )}
               {hasFilters && active && !inCall && !correcting && <div className="refinements">
                 {plan.offers?.length > 1 && <button type="button" onClick={compare} disabled={pending}>So sánh</button>}
                 {refinements.map(label => <button disabled={pending} key={label} type="button" onClick={() => send(label, undefined, undefined, true)}>{label}</button>)}

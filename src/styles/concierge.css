@@ -392,6 +392,8 @@
 .inline-status.is-cho_hoan_tien { background: #e0f2fe; color: #075985; }
 .inline-booking-foot { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-variant-numeric: tabular-nums; }
 .inline-booking-foot span { display: inline-flex; align-items: center; gap: 4px; color: var(--client-muted); }
+.inline-cancel-hint { font-size: 11px; color: #11614b; margin: 0; }
+.personal-chips button { color: var(--client-text); background: var(--client-bg); }
 .inline-link-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--client-primary); align-self: flex-start; }
 .inline-link-btn:hover { text-decoration: underline; }
 .drawer-error {

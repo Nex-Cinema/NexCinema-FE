@@ -123,3 +123,49 @@ test('canChat opens LLM text chat to guests and customers while blocking admin',
   assert.equal(ctx.history.length, 16);
   assert.equal(ctx.history[0].text.length, 702);
 });
+
+test('personal voice tools enforce strict read-only args, require auth, and strip UI cards', async () => {
+  const unexpected = () => assert.fail('unexpected call');
+  const bookingCall = args => ({ name: 'get_my_bookings', arguments: JSON.stringify(args) });
+  const summaryCall = args => ({ name: 'get_my_account_summary', arguments: JSON.stringify(args) });
+
+  // Unauthenticated / preview mode returns authRequired without calling API.
+  const noAuthBookings = await answerTool(bookingCall({ filter: 'latest_paid' }), unexpected, unexpected);
+  assert.equal(noAuthBookings.authRequired, true);
+  const noAuthSummary = await answerTool(summaryCall({}), unexpected, unexpected);
+  assert.equal(noAuthSummary.authRequired, true);
+
+  // Forged identifiers or invalid filters are rejected before hitting the API.
+  const personal = {
+    bookings: async params => {
+      assert.deepEqual(params, { filter: 'latest_paid', movieTitle: 'Inception' });
+      return {
+        llmData: { filter: 'latest_paid', count: 1, bookings: [{ title: 'Inception', paymentMethod: 'PayOS' }] },
+        cards: [{ type: 'booking', bookingId: 'secret-uuid' }],
+      };
+    },
+    summary: async () => ({ paidBookings: 2, totalSpentVND: 240000 }),
+  };
+
+  for (const bad of [
+    { filter: 'latest_paid', userId: 'other-user' },
+    { filter: 'all', accountId: 'other-account' },
+    { filter: 'all', bookingId: 'other-booking' },
+    { filter: 'delete_all' },
+  ]) {
+    const res = await answerTool(bookingCall(bad), unexpected, unexpected, '', undefined, undefined, personal);
+    assert.ok(res.error);
+  }
+  const badSummary = await answerTool(summaryCall({ userId: 'other-user' }), unexpected, unexpected, '', undefined, undefined, personal);
+  assert.ok(badSummary.error);
+
+  const okBookings = await answerTool(
+    bookingCall({ filter: 'latest_paid', movieTitle: 'Inception' }),
+    unexpected, unexpected, '', undefined, undefined, personal,
+  );
+  assert.equal(okBookings.bookings[0].title, 'Inception');
+  assert.doesNotMatch(JSON.stringify(okBookings), /secret-uuid|cards|bookingId/);
+
+  const okSummary = await answerTool(summaryCall({}), unexpected, unexpected, '', undefined, undefined, personal);
+  assert.deepEqual(okSummary, { paidBookings: 2, totalSpentVND: 240000 });
+});
