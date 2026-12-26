@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { capabilities, discuss, planVisit } from '../../api/assistantApi';
 import { insertMessage } from '../../services/voice/recognition';
 import { voiceControl } from '../../services/voice/commands';
-import { canTalk, dialogueContext, reviewOffer } from '../../services/voice/dialogue';
+import { canChat, dialogueContext, reviewOffer } from '../../services/voice/dialogue';
+import { clearAssistantSession, loadAssistantSession, saveAssistantSession } from '../../utils/assistantStorage';
 import useVoiceSession from './useVoiceSession';
 import useCallBooking from './useCallBooking';
 import useCallSeats from './useCallSeats';
@@ -15,8 +16,10 @@ const empty = { preferences: {}, offers: [] };
 /** A single finite conversation shared across typing, local speech and WebRTC. */
 const useAssistant = (request, history) => {
   const fresh = Boolean(request.preferences || request.message);
-  const [messages, setMessages] = useState(() => fresh ? [] : history?.messages || []);
-  const [plan, setPlan] = useState(() => fresh ? { ...empty, preferences: request.preferences || {} } : history?.plan || empty);
+  const initialSession = fresh ? { messages: [], plan: { ...empty, preferences: request.preferences || {} } }
+    : (history?.messages?.length ? history : loadAssistantSession());
+  const [messages, setMessages] = useState(() => initialSession.messages || []);
+  const [plan, setPlan] = useState(() => initialSession.plan || empty);
   const [editable, setEditable] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -94,7 +97,10 @@ const useAssistant = (request, history) => {
   }, [present, choose, read, canEdit, readBooking, requestHold, showSeats]);
   const recent = useRef(messages);
   useEffect(() => { recent.current = messages; }, [messages]);
-  const getContext = useCallback(() => dialogueContext(recent.current, latest.current), []);
+  const getContext = useCallback(() => dialogueContext(recent.current, latest.current, 16), []);
+  useEffect(() => {
+    saveAssistantSession({ messages, plan });
+  }, [messages, plan]);
   const readTopic = useCallback(() => {
     const plan = latest.current;
     const current = read()?.offer || reviewOffer(plan, 'selected');
@@ -155,7 +161,7 @@ const useAssistant = (request, history) => {
       };
       const modes = context && await config.current;
       controller.signal.throwIfAborted();
-      const result = canTalk(modes)
+      const result = canChat(modes)
         ? await discuss(input, context, controller.signal, modes.privateVoice)
         : await planVisit(input, controller.signal);
       if (controller.signal.aborted) return;
@@ -169,7 +175,18 @@ const useAssistant = (request, history) => {
         if ((options.fromTool || options.inCall) && picked) open(picked, true);
         else clear();
       }
-      if (!options.fromTool && !options.silent && result.message) transcript('assistant', result.message, false);
+      if (!options.fromTool && !options.silent && result.message) {
+        const cardData = {
+          ...(!result.replyOnly && result.offers?.length ? { offers: result.offers } : {}),
+          ...(result.alternatives?.length ? { alternatives: result.alternatives } : {}),
+          ...(result.cards?.length ? { cards: result.cards } : {}),
+          ...(result.heading ? { heading: result.heading } : {}),
+          ...(result.semantic ? { semantic: true } : {}),
+          ...(result.comparison ? { comparison: true } : {}),
+          ...(result.preferences ? { preferences: result.preferences } : {}),
+        };
+        setMessages(prev => insertMessage(prev, { role: 'assistant', text: result.message, spoken: false, ...cardData }));
+      }
       return result;
     } catch {
       if (!controller.signal.aborted && !options.fromTool) setError(context
@@ -287,8 +304,12 @@ const useAssistant = (request, history) => {
     voice.clearError();
     current.current?.abort();
     setEditable(null);
+    clearAssistantSession();
   };
-  const retry = () => ask(lastInput.current.message, { ...lastInput.current, retry: true });
+  const retry = () => {
+    if (!lastInput.current) return;
+    return ask(lastInput.current.message, { ...lastInput.current, retry: true });
+  };
   const displayed = room?.map && room.offer.seats.length
     ? { ...plan, offers: plan.offers.map(o => o.showtimeId === room.offer.showtimeId ? room.offer : o) } : plan;
   return { plan: displayed, pending, messages, voice, error, send, reset, retry, choose, amend, editable,
