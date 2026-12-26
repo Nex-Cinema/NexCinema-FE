@@ -1,4 +1,5 @@
-import { connectCall, listMovies } from '../../api/assistantApi';
+import { connectCall, getMyAccountSummary, getMyBookings, listMovies } from '../../api/assistantApi';
+import { isCustomer } from '../../api/authApi';
 import { captureMicrophone } from './microphone';
 import { answerTool, carryConversation, ticketFacts } from './dialogue';
 import { callCaptions } from './captions';
@@ -372,7 +373,11 @@ export const openRealtime = async ({
       return prepare(choice, 'hold', { ...evidence.snapshot, heard, signal: turn.signal, current });
     });
     awaitingResult = !silent;
-    if (!silent && !audio.playing) show(['prepare_booking', 'select_seats'].includes(calls[0]?.name) ? 'thinking' : 'searching');
+    if (!silent && !audio.playing) show(['prepare_booking', 'select_seats', 'get_my_bookings', 'get_my_account_summary'].includes(calls[0]?.name) ? 'thinking' : 'searching');
+    const personal = !preview && typeof globalThis.localStorage !== 'undefined' && isCustomer() ? {
+      bookings: params => getMyBookings(params, turn.signal),
+      summary: () => getMyAccountSummary(turn.signal),
+    } : undefined;
     for (const call of calls) {
       if (signal.aborted || turn.signal.aborted || handled.has(call.call_id)) continue;
       handled.add(call.call_id);
@@ -381,7 +386,8 @@ export const openRealtime = async ({
         output = silent ? { waiting: true } : await answerTool(call,
           (text, period) => search(text, turn.signal, period), day => listMovies(day, turn.signal), spoken,
           calls.length === 1 ? request : undefined,
-          calls.length === 1 && selectSeats ? (action, labels) => selectSeats(action, labels, turn.signal) : undefined);
+          calls.length === 1 && selectSeats ? (action, labels) => selectSeats(action, labels, turn.signal) : undefined,
+          personal);
       } catch {
         output = { error: 'Chưa kiểm tra được dữ liệu rạp. Không suy đoán suất chiếu.' };
       }

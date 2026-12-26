@@ -83,10 +83,39 @@ const alignPeriod = (message, heard) => {
     .replace(/(^|\s)buổi\s+(sáng|chiều|tối)(?=$|[\s.,?!])/giu, '$1buổi ' + part);
 };
 
-export const answerTool = async (call, search, movies, spoken = '', prepare, selectSeats) => {
+const bookingFilters = ['latest_paid', 'upcoming', 'pending', 'completed', 'cancelled', 'refunds', 'all'];
+
+export const answerTool = async (call, search, movies, spoken = '', prepare, selectSeats, personal) => {
   if (call.name === 'wait_for_user') return { waiting: true };
   let args;
   try { args = JSON.parse(call.arguments); } catch { return { error: 'Yêu cầu không hợp lệ.' }; }
+  if (call.name === 'get_my_bookings') {
+    if (!args || typeof args !== 'object' || Array.isArray(args)
+      || Object.keys(args).some(k => k !== 'filter' && k !== 'movieTitle')
+      || !bookingFilters.includes(args.filter)
+      || (args.movieTitle !== undefined && (typeof args.movieTitle !== 'string' || args.movieTitle.length > 120))) {
+      return { error: 'Yêu cầu tra cứu vé không hợp lệ.' };
+    }
+    if (!personal?.bookings) {
+      return { authRequired: true, message: 'Vui lòng đăng nhập tài khoản khách hàng để xem vé của bạn.' };
+    }
+    const query = {
+      filter: args.filter,
+      ...(args.movieTitle?.trim() ? { movieTitle: args.movieTitle.trim() } : {}),
+    };
+    const res = await personal.bookings(query);
+    // Explicitly strip UI cards/bookingId so WebRTC receives Zero-PII llmData only.
+    return res?.llmData ?? res;
+  }
+  if (call.name === 'get_my_account_summary') {
+    if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length > 0) {
+      return { error: 'Yêu cầu không hợp lệ.' };
+    }
+    if (!personal?.summary) {
+      return { authRequired: true, message: 'Vui lòng đăng nhập tài khoản khách hàng để xem thông tin tài khoản.' };
+    }
+    return personal.summary();
+  }
   if (call.name === 'select_seats') {
     if (!selectSeats || !validSeatAction(args)) return { status: 'missing' };
     return selectSeats(args.action, args.labels);

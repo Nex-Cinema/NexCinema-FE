@@ -18,6 +18,10 @@ export const transcribe = (samples, signal) => axiosPublic.post('/assistant/list
 
 export const listMovies = (day, signal) => axiosPublic.get('/assistant/movies', { params: { day }, signal, timeout: 6500 });
 
+// Strictly read-only, CUSTOMER-only endpoints scoped to the authenticated JWT owner.
+export const getMyBookings = (params, signal) => axiosClient.get('/assistant/me/bookings', { params, signal, timeout: 8000 });
+export const getMyAccountSummary = signal => axiosClient.get('/assistant/me/summary', { signal, timeout: 8000 });
+
 export const connectCall = (sdp, signal, preview) => preview
   ? axiosPublic.post('/assistant/preview-call', { sdp }, { signal, timeout: 18000 })
   : axiosClient.post('/assistant/realtime', { sdp }, { signal, timeout: 18000 });

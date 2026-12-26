@@ -102,12 +102,25 @@ const InlineBookingCards = ({ cards, onOpenBookings }) => (
           {card.time && <span><Clock3 size={12} /> {card.time}</span>}
           {card.room && <span>{card.room}</span>}
         </p>
+        {(card.paymentMethod || card.paidAt || card.checkedIn || card.refundStatusLabel) && (
+          <p className="inline-meta">
+            {card.paymentMethod && <span className="inline-badge">{card.paymentMethod}</span>}
+            {card.paidAt && <span>TT {card.paidAt}</span>}
+            {card.status === 'DA_THANH_TOAN' && (
+              <span>{card.checkedIn ? 'Đã soát vé' : 'Chưa soát vé'}</span>
+            )}
+            {card.refundStatusLabel && <span>{card.refundStatusLabel}</span>}
+          </p>
+        )}
+        {card.canCancel && card.cancelDeadline && (
+          <p className="inline-cancel-hint">Có thể yêu cầu hủy trước {card.cancelDeadline}</p>
+        )}
         <p className="inline-booking-foot">
           <span><Ticket size={12} /> {card.seats?.join(', ') || '—'}</span>
           <strong>{formatVND(card.totalVND)}</strong>
         </p>
         <button type="button" className="inline-link-btn" onClick={() => onOpenBookings(card.tab || 'upcoming')}>
-          Mở Vé của tôi <ArrowRight size={13} />
+          {card.status === 'DA_THANH_TOAN' ? 'Xem vé & mã QR' : 'Mở Vé của tôi'} <ArrowRight size={13} />
         </button>
       </div>
     ))}
