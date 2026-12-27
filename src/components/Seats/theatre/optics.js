@@ -68,6 +68,9 @@ export function addProjectionBeam(parent, room, screen, uniforms) {
       uniform float house;
       uniform vec4 screenSize;
       uniform vec3 projection;
+      uniform bool film;
+      uniform bool bounce;
+      uniform sampler2D zones;
       void main(){
         vec3 ray = normalize(world-cameraPosition);
         float facing = dot(ray,axis);
@@ -82,7 +85,9 @@ export function addProjectionBeam(parent, room, screen, uniforms) {
         }
         float show=1.-smoothstep(.5,.99,facing);
         float amount=scatter*.009*show*(1.-house*.53);
-        gl_FragColor=vec4(projection,amount);
+        vec3 beamColor=projection;
+        if(film) beamColor = bounce ? texture2D(zones, vec2(.5)).rgb*1.9 : vec3(0.);
+        gl_FragColor=vec4(beamColor,amount);
       }
     `,
   });

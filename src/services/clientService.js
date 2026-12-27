@@ -44,6 +44,7 @@ const mapMovie = (phim) => {
     // Trailer & giới hạn tuổi
     videoUrl: phim.Trailer || '',
     Trailer: phim.Trailer || '',
+    Trailer3D: phim.Trailer3D ?? null,
     GioiHanTuoi: phim.GioiHanTuoi || 'P',
 
     // Rating (nếu có)

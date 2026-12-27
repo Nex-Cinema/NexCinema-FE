@@ -183,7 +183,12 @@ async function test(browser) {
       assert(comparison.preview.comparison[0].screenAngleDeg > comparison.preview.comparison[1].screenAngleDeg);
       assert.deepEqual(comparison.selected.map(s=>s.seat), draft);
       await idle();
-      await p.evaluate(() => { hardware.viewer = document.querySelector('.aud-stage canvas'); });
+      await p.evaluate(() => {
+        hardware.viewer = document.querySelector('.aud-stage canvas');
+        hardware.screen = document.querySelector('.aud-film video');
+      });
+      await p.waitForFunction(() => hardware.screen?.muted && hardware.screen.currentTime > 0);
+      assert.equal(await button('Bật tiếng trailer').count(), 0);
       await visual('theatre-phone');
       await audit(p, 'theatre-phone');
       for (const [width,height] of [[320,568],[375,812],[430,932],[568,320],[844,390],[920,640],[390,844]]) {
@@ -208,6 +213,8 @@ async function test(browser) {
       await talk('Thử sang trái một ghế');
       assert.equal((await select('view_left')).preview.seat, 'E3');
       await idle();
+      assert(await p.evaluate(() => hardware.screen === document.querySelector('.aud-film video')
+        && hardware.screen.muted && !hardware.screen.paused));
       assert.match(await room.locator('.aud-seek strong').innerText(), /E3/);
       assert.equal((await select('lights_off')).preview.lights, 'dim');
       assert.equal((await select('audience_off')).preview.simulatedAudience, false);
@@ -230,6 +237,7 @@ async function test(browser) {
       await connected();
       await select('show');
       await p.locator('.seat-grid').waitFor();
+      assert(await p.evaluate(() => hardware.screen.paused && !hardware.screen.getAttribute('src')));
       assert.deepEqual(await labels(),draft);
       await click('Xem góc nhìn 3D');
       await idle();

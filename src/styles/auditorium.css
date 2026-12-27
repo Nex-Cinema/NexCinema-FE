@@ -617,3 +617,65 @@
     transition: none;
   }
 }
+
+/* Media controls have their own rail so the last row stays tappable. */
+.aud-film {
+  --film-track: rgb(255 255 255 / 23%);
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 41px;
+  gap: 5px;
+  padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+  color: var(--hall-detail);
+  background: var(--hall-black);
+  border-top: 1px solid var(--hall-line);
+  font-size: 12px;
+  font-weight: 500;
+}
+.aud-film button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 9px;
+  min-width: 38px;
+  min-height: 40px;
+  color: inherit;
+  white-space: nowrap;
+}
+.aud-film .aud-film-toggle { padding-inline: 5px 10px; color: var(--hall-ink); font-weight: 600; }
+.aud-film button[aria-pressed=true] { color: var(--hall-amber); }
+.aud-film .aud-youtube { padding-inline: 9px; }
+.aud-film > [role=status] { flex: 1; font-size: 11px; }
+.aud-film input[type=range] {
+  --elapsed: 0%;
+  appearance: none;
+  display: block;
+  flex: 1;
+  width: 0;
+  min-width: 20px;
+  height: 36px;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  margin: 0 7px;
+  background: linear-gradient(to right, var(--hall-ink) var(--elapsed),var(--film-track) var(--elapsed)) center / 100% 3px no-repeat;
+}
+.aud-film input[type=range][hidden] { display: none; }
+.aud-film input[type=range]::-webkit-slider-thumb { appearance:none; width:10px; height:10px; background:var(--hall-ink); border-radius:50%; }
+.aud-film input[type=range]::-moz-range-thumb { width:10px; height:10px; background:var(--hall-ink); border:0; border-radius:50%; }
+.aud-film input:disabled { opacity:.55; cursor: default; }
+@media (hover:hover) {
+  .aud-film button:hover { color: var(--hall-ink); background:var(--hall-line); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .aud-film[data-state=loading] .aud-film-toggle svg { animation: aud-film-load .85s linear infinite; }
+}
+@keyframes aud-film-load { to { transform:rotate(360deg); } }
+@container auditorium (max-width:540px) {
+  .aud-film { min-height: 39px; padding-inline: 6px; gap: 1px; font-size:11px; }
+  .aud-film button { min-height: 38px; }
+  .aud-film .aud-film-toggle { padding-right: 4px; }
+  .aud-film .aud-youtube span { display: none; }
+}

@@ -6,6 +6,9 @@ export function theatreLights({ room, screen }) {
   const bays = Math.max(4, Math.round(room.depth / 3.2));
   return {
     house: { value: 1 },
+    film: { value: false },
+    bounce: { value: true },
+    zones: { value: null },
     projection: { value: new THREE.Color(0.58, 0.72, 1) },
     auditorium: { value: new THREE.Vector4(room.width / 2, room.height, room.frontZ, room.depth) },
     bank: { value: new THREE.Vector4(room.bankWidth / 2, room.back, room.rise, room.depth / bays) },
@@ -18,6 +21,9 @@ export function theatreLights({ room, screen }) {
 const common = `
   uniform float house;
   uniform vec3 projection;
+  uniform bool film;
+  uniform bool bounce;
+  uniform sampler2D zones;
   uniform vec4 auditorium;
   uniform vec4 bank;
   uniform vec4 screenSize;
@@ -92,6 +98,26 @@ const fragmentShader =
     float upright = max(n.y, 0.);
     float falloff = 1. / (1. + .06 * screenDist * screenDist);
     float noise = grain(gl_FragCoord.xy);
+    // Approximate a finite luminous screen with eight patches. Evaluate
+    // the projected solid angle and receiver normal in world coordinates.
+    vec3 energy = vec3(0.), radiance = vec3(0.);
+    vec3 spill = film ? vec3(0.) : projection;
+    if (film && bounce) {
+      float patchArea=.5*screenSize.x*screenSize.y;
+      for (int i=0; i<8; i++){
+        vec2 uv=(vec2(float(i%4),float(i/4))+.5)/vec2(4.,2.);
+        vec3 c=texture2D(zones,uv).rgb;
+        vec2 center=(uv*2.-1.)*screenSize.xy;
+        vec3 d=vec3(center.x-point.x, center.y+screenSize.z-point.y,-screenDist);
+        float inv=inversesqrt(dot(d,d)+.01);
+        float weight=(patchArea*0.31831)*screenDist*inv/(dot(d,d)+patchArea*.31831);
+        energy+=c*weight*max(dot(n,d*inv),0.);
+        radiance+=c*weight;
+      }
+      vec2 nearUV=clamp(vec2(point.x,point.y-screenSize.z)/(2.*screenSize.xy)+.5,vec2(.125,.25),vec2(.875,.75));
+      vec3 edgeColor=texture2D(zones,nearUV).rgb;
+      spill=min(vec3(1.9),radiance*4.6+edgeColor*1.2*exp(-.32*screenDist));
+    }
     vec3 result;
     #ifdef RECLINER
       vec3 s = normalize(vec3(-.55, 1., .38));
@@ -102,26 +128,29 @@ const fragmentShader =
       float screenLight = (facing + upright * .42) * (falloff * .90 + .14);
       vec3 illumination = mix(vec3(.021,.018,.029),vec3(.26,.21,.23),house)
         + warm * up * (.08 + house * .38)
-        + projection * screenLight;
+        + (!film ? spill*screenLight : energy*3.4 + radiance*(.17+.12*upright));
       illumination += amber * (exp(-side * .72) * .75) * max(dot(n,normalize(vec3(sign(point.x),.7,0.))),0.);
       vec3 coat = mix(vec3(1.),vec3(1.,.62,.58),fabric);
       vec3 reflectLight = normalize(v+L);
       float gloss = pow(max(dot(reflectLight,n),0.),mix(32.,13.,fabric));
       float key = pow(max(dot(normalize(v+s),n),0.),24.);
-      vec3 spec = ((.075*gloss + rim*.13) * projection * (.5+falloff) + warm*key*(.014+.027*house));
+      vec3 spec = ((.075*gloss + rim*.13) * spill * (.5+falloff) + warm*key*(.014+.027*house));
       result = (tint*illumination + coat * spec * (.22+.78*heightAO))
         * (.42+.58*heightAO);
+      if (film){
+        result+=spill*(rim*.105+upright*.038)*(.1+.9*heightAO)+energy*.045;
+      }
       result *= 1. + noise * .14;
       #ifdef AUDIENCE
         float halo = pow(rim, 4.);
         result = tint * (.018 + house*.044 + facing*.23)
-          + projection * (halo*.23 + .002*upright) * (1. + noise*.33)
+          + spill * (halo*.23 + .002*upright) * (1. + noise*.33)
           + amber * .012 * abs(n.x) * rim;
       #endif
       result += selected * fabric * (vec3(.27,.022,.008) + rim*vec3(.72,.27,.1));
     #else
       vec3 ambience = vec3(.034,.032,.052)+house*vec3(.148,.139,.147);
-      vec3 screenLight = projection * (facing * .55 + upright*.085 + .102) * falloff;
+      vec3 screenLight = !film ? spill*(facing*.55+upright*.085+.102)*falloff : energy*4.+radiance*.19;
       float sconce = exp(-abs(lampX)*1.8 - abs(lampY)*.97-max(0.,side)*1.8);
       float edge = abs(lampX) / (.14 + abs(lampY)*.65);
       float beam = exp(-edge*edge - abs(lampY)*.94 - max(0.,side)*4.) * smoothstep(.03,.5,abs(lampY));
@@ -129,6 +158,7 @@ const fragmentShader =
       vec3 light = ambience + screenLight + warm * ((sconce*1.8 + beam*2.56 + cove*1.2)*(.04+.96*house));
       light *= .56 + .44 * max(dot(n, normalize(vec3(-sign(point.x),1.,.25))),0.);
       result = tint * light;
+      if (film) result += energy*.081 + radiance*.013;
       if (type > .5 && type < 1.5) {
         // Directional carpet texture, edge falloff and reflected stair lights.
         float walkway = smoothstep(-.16,.12,aisle);
@@ -139,7 +169,7 @@ const fragmentShader =
         float footprint = .56 + .44*smoothstep(-.2,.0,aisle);
         result *= (1. + weave + noise*.22)*edgeAO*footprint;
         result += amber * (.023+house*.014) * pool * (.45+stepLight);
-        result += projection * (.075*falloff)*exp(-.13*point.x*point.x)*(1.+walkway*.1);
+        result += spill * (.075*falloff)*exp(-.13*point.x*point.x)*(1.+walkway*.1);
       } else if (type > 1.5 && type < 2.5) {
         // Perforated wall fabric and warm, double-ended wall washers.
         float rib = sin(point.z*90.);
@@ -150,11 +180,11 @@ const fragmentShader =
         result = tint * (.13 + house*1.27);
       } else if (type > 3.5 && type < 4.5) {
         vec2 q = abs(vec2(point.x,point.y-screenSize.z))-screenSize.xy;
-        result += projection * .135 * exp(-length(max(q,0.))*4.2);
+        result += spill * .135 * exp(-length(max(q,0.))*4.2);
       } else if (type > 4.5 && type < 5.5) {
         float velvet = .46 + .54*smoothstep(-.86,1.,sin(point.x*39.));
         result = tint * (.06+house*.25 + .31*upright) * velvet;
-        result += projection * vec3(.045,.028,.034) * (1.-smoothstep(0.,1.25,abs(point.x)-screenSize.x));
+        result += spill * vec3(.045,.028,.034) * (1.-smoothstep(0.,1.25,abs(point.x)-screenSize.x));
       }
     #endif
     // Soft falloff towards the ceiling and behind the screen surround.

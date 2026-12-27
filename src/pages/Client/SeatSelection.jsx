@@ -182,7 +182,7 @@ const SeatSelection = ({
           {showtimeId && <button className="client-secondary-button" onClick={() => { setError(false); setRevision(n => n + 1); }}>Thử lại</button>}
         </div> : !ready ? <Loading /> : view3D ? (
           <Suspense fallback={<Loading />}>
-            <SeatMap3D moviePoster={getMovieVisuals(movie).backdrop} data={latest} selectedSeats={selected} onSeatClick={toggle} onWebGLUnavailable={fallback} />
+            <SeatMap3D moviePoster={getMovieVisuals(movie).backdrop} movie={movie} data={latest} selectedSeats={selected} onSeatClick={toggle} onWebGLUnavailable={fallback} />
           </Suspense>
         ) : <SeatMap2D invalidSeatKeys={gaps.invalidSeatKeys} data={latest} selectedSeats={selected} onSeatClick={toggle} />}
       </div>

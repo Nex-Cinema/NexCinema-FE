@@ -340,6 +340,17 @@
 .room-theatre { display: flex; flex: 1 0 auto; min-width: 0; min-height: clamp(250px, 40cqh, 445px); }
 .room-theatre .auditorium { border-radius: 15px; }
 .room-theatre .aud-dock { background: var(--screen-ink); }
+@media (max-height:690px) {
+  /* Comparison tabs already show both angles. Leave the screen unobstructed. */
+  .room-view-compare + .room-theatre .aud-angle { display: none; }
+  .room-theatre .aud-return { padding-inline: 9px; font-size: 0; gap: 0; }
+}
+@media (orientation:landscape) and (max-height:400px) {
+  .room-theatre .aud-film, .room-theatre .aud-film button { min-height: 32px; }
+  .room-theatre .aud-film input[type=range] { height: 31px; }
+  .room-theatre .aud-dock { padding-block: 4px; }
+  .room-theatre .aud-angle { bottom: 4px; padding: 4px 8px; }
+}
 .call-seating[data-theatre] .room-scroll { padding: 12px 14px 0; }
 .call-seating[data-theatre] .room-heading { gap: 9px; padding: 0 3px; }
 .call-seating[data-theatre] .room-heading img,

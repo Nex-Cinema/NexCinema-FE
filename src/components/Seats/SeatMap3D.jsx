@@ -27,6 +27,8 @@ import {
 import { buildSeatMap3DLayout, getSeatPovCamera, defaultSeatView, seatViewPositions } from '../../utils/seatMap3DHelper';
 import { adjacentSeat } from '../../utils/seatNavigation';
 import { formatVND } from '../../utils/formatHelper';
+import AuditoriumFilm from './AuditoriumFilm';
+import { projectionFor } from '../../utils/projection';
 import { createViewer } from './theatre/viewer';
 import '../../styles/auditorium.css';
 
@@ -131,8 +133,9 @@ function Markers({ layout, selected, current, choose, focus }) {
 
 function Auditorium({
   layout, selectedSeats, moviePoster, whiteScreen, onSeatClick, onWebGLUnavailable,
-  cameraView, onViewChange, embedded = false,
+  cameraView, onViewChange, embedded = false, film, movie, projectFilm = true,
 }) {
+  const { source, trailer } = projectionFor(film, movie);
   const stage = useRef(null);
   const wrapper = useRef(null);
   const viewer = useRef(null);
@@ -256,7 +259,7 @@ function Auditorium({
       overview(preset || 'center');
       return;
     }
-    if (event.target.closest('select,button:not(.aud-marker)')) return;
+    if (event.target.closest('input,select,button:not(.aud-marker),dialog')) return;
     const { key } = event;
     if (eye && ['ArrowLeft', 'ArrowRight'].includes(key)) {
       event.preventDefault();
@@ -393,6 +396,9 @@ function Auditorium({
         )}
       </div>
 
+      {projectFilm && (ready
+        ? <AuditoriumFilm key={source} viewer={viewer} source={source} trailer={trailer} embedded={embedded} />
+        : <div className="aud-film" aria-hidden="true" />)}
       <div className="aud-dock">
         {eye ? (
           <>
@@ -477,9 +483,10 @@ export default function SeatMap3D({ data, selectedSeats = [], ...props }) {
     );
   const key = [
     data?.SuatChieu?.MaSuatChieu,
+    data?.Phim?.MaPhim,
     layout.totalRows,
     layout.totalColumns,
     ...layout.seats.map(s => `${s.id}:${s.rowIndex},${s.colIndex},${s.span}`),
   ].join('|');
-  return <Auditorium key={key} layout={layout} selectedSeats={selectedSeats} {...props} />;
+  return <Auditorium key={key} layout={layout} film={data.Phim} selectedSeats={selectedSeats} {...props} />;
 }

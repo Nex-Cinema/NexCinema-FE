@@ -40,6 +40,7 @@ export function createViewer(stage, layout, callbacks) {
     height = 1,
     frame = 0,
     disposed = false,
+    cameraChanged = true,
     visible = true;
   let preset = 'center',
     yaw = 0,
@@ -116,15 +117,14 @@ export function createViewer(stage, layout, callbacks) {
       : overviewPose(layout, camera.aspect, { yaw, elevation, zoom });
 
   function refresh() {
+    cameraChanged = true;
     repaint?.(byId, eye ? emptySelection : selected, eye ? null : focus, eye, audience);
     invalidate();
   }
   function invalidate() {
     if (!frame && !disposed && visible && !document.hidden) frame = requestAnimationFrame(draw);
   }
-  function draw(now) {
-    frame = 0;
-    if (disposed || !visible) return;
+  function positionCamera(now) {
     const { pos, orientation, fov } = target();
     if (transition) {
       const t = smootherstep(now - transition.start, 0, transition.duration);
@@ -153,15 +153,25 @@ export function createViewer(stage, layout, callbacks) {
       camera.quaternion.copy(orientation);
       camera.fov = fov;
     }
+    camera.updateProjectionMatrix();
+    room.cutaway(camera.position);
+  }
+  function draw(now) {
+    frame = 0;
+    if (disposed || !visible || document.hidden) return;
+    // A movie frame doesn't require recomputing the camera, reprojecting seat
+    // labels or updating the selected seats. Keep the work on the GPU.
+    const moved = cameraChanged || !!transition;
+    if (moved) positionCamera(now);
     if (lighting) {
       const t = smootherstep(now - lighting.start, 0, 340);
       lights.house.value = lerp(lighting.from, lighting.to, t);
       if (t >= 1) lighting = null;
     }
-    camera.updateProjectionMatrix();
-    room.cutaway(camera.position);
+    screen.movie.update(renderer);
     renderer.render(scene, camera);
-    if (!eye && !transition) markers.project(width, height, selected, focus);
+    if (!eye && !transition && moved) markers.project(width, height, selected, focus);
+    cameraChanged = false;
     if (transition || lighting) invalidate();
   }
   const fly = (duration, lift, orbit = false) => {
@@ -205,6 +215,7 @@ export function createViewer(stage, layout, callbacks) {
     refresh();
   }
   const zoomBy = factor => {
+    cameraChanged = true;
     if (transition) return;
     if (eye) gaze.zoom = clamp(gaze.zoom * factor, 0.85, 1.75);
     else zoom = clamp(zoom * factor, 0.78, 2.85);
@@ -217,6 +228,7 @@ export function createViewer(stage, layout, callbacks) {
     if (!w || !h) return;
     width = w;
     height = h;
+    cameraChanged = true;
     camera.aspect = w / h;
     const pixelRatio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(2200000 / (w * h)));
     renderer.setPixelRatio(pixelRatio);
@@ -249,6 +261,7 @@ export function createViewer(stage, layout, callbacks) {
 
   const clearGestures = bindGestures(stage, {
     orbit(dx, dy) {
+      cameraChanged = true;
       if (transition) return;
       if (eye) {
         gaze.pan += (dx * 3.1) / width;
@@ -325,6 +338,8 @@ export function createViewer(stage, layout, callbacks) {
       invalidate();
     },
     setScreen: screen.update,
+    setVideo: screen.movie.attach,
+    setBounce: screen.movie.setBounce,
     dispose() {
       disposed = true;
       hidePreview();

@@ -46,7 +46,22 @@ async function exercise(browser, width, touch) {
   await idle();
   await page.evaluate(() => {
     window.testStage = document.querySelector('.aud-stage canvas');
+    window.testClip = document.querySelector('.aud-film video');
   });
+  if (touch) {
+    // The touch fixture has reduced motion enabled. Wait for a deliberate
+    // gesture before downloading media or turning on dynamic illumination.
+    assert(await page.evaluate(() => testClip.paused && !testClip.getAttribute('src')));
+    assert.equal(await btn('Ánh sáng theo video').getAttribute('aria-pressed'), 'false');
+    await btn('Phát phim mẫu').click();
+  }
+  await page.waitForFunction(() => testClip.muted && !testClip.paused && testClip.currentTime > 0);
+  await btn('Tạm dừng phim mẫu').click();
+  await page.waitForFunction(() => testClip.paused);
+  await page.getByRole('slider', { name: 'Tua video' }).fill('2.5');
+  await page.getByRole('slider', { name: 'Tua video' }).press('ArrowLeft');
+  await page.waitForFunction(() => testClip.currentTime > 1 && !testClip.seeking);
+  const pausedAt = await page.evaluate(() => testClip.currentTime);
   const total = () => page.locator('.studio-total').innerText();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await tap('B3');
@@ -94,6 +109,8 @@ async function exercise(browser, width, touch) {
   await btn('Vị trí sau').click();
   await idle();
   assert.match(await page.locator('.aud-seek strong').innerText(), /E2/);
+  assert(await page.evaluate(time => testClip === document.querySelector('.aud-film video')
+    && testClip.paused && testClip.currentTime === time, pausedAt));
   assert.match(await total(), /190\.000/);
   await btn('Bỏ E1–E2').click();
   assert.equal(await page.locator('.studio-picked button').count(), 0);
@@ -131,6 +148,7 @@ async function exercise(browser, width, touch) {
   await btn('Từ trên').click();
   await idle();
   await btn('2D').click();
+  assert(await page.evaluate(() => testClip.paused && !testClip.isConnected && !testClip.getAttribute('src')));
   assert.match(await total(), /95\.000/);
   assert.equal(await page.locator('.seat-grid [aria-pressed=true]').count(), 1);
   await btn('3D').click();

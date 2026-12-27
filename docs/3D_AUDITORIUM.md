@@ -12,8 +12,58 @@ Dùng Tab để vào bản đồ, phím mũi tên để di chuyển, phím cách
 
 - Sơ đồ hàng, số cột, lối đi, ghế đôi, trạng thái và giá lấy từ cùng dữ liệu với giao diện 2D. Phòng có lối đi ngang vẫn giữ chỉ số vật lý của các hàng tiếp theo.
 - Kích thước ghế, độ dốc sàn, độ cao mắt và kích thước màn chiếu là ước lượng. Để hiệu chỉnh các thông số này, xem `src/utils/seatMap3DHelper.js`. Góc màn chiếu là góc ngang giữa hai cạnh. Độ lệch tâm đo từ hướng thẳng về trước đến giữa màn hình.
-- Màn hình dùng hình ảnh phim khi trình duyệt được phép tải ảnh. Tranh phong cảnh tạo cục bộ sẽ thay thế khi thiếu ảnh hoặc máy chủ ảnh không cho phép CORS.
+- Trước khi video sẵn sàng, màn hình dùng ảnh phim hoặc tranh phong cảnh tạo cục bộ. Tại trang mẫu có thể chọn Quỹ đạo, phong cảnh, ảnh phim Mai hoặc màn trắng.
 - Trang đặt vé chỉ nạp Three.js và mô hình khi vào 3D. Bộ dựng giữ nguyên canvas khi nhận thay đổi trạng thái và giá. Các ghế dùng lại hình học thông qua `InstancedMesh`. Đổi phòng hoặc thay đổi cấu trúc vật lý sẽ dựng lại cảnh.
+
+## Chiếu trailer theo suất
+
+Đi tới **Chọn ghế → 3D**. Rạp lấy đúng nguồn của phim thuộc suất hiện tại và tự phát tắt tiếng khi vùng xem hiện trên màn hình. Chọn ghế hoặc di chuyển giữa hai nửa ghế đôi giữ nguyên thời điểm phát. Đổi suất, đổi phòng, chuyển về 2D hoặc rời trang sẽ giải phóng trình phát. Camera, lựa chọn ghế và giá vé hoạt động độc lập với việc phát video.
+
+| Nguồn | Hành vi |
+|---|---|
+| `Phim.Trailer3D` | URL trực tiếp tới MP4 hoặc WebM. Video chạy trên màn chiếu cong. |
+| Chỉ có `Phim.Trailer` là URL YouTube | Màn chiếu phát **Phim mẫu**. Trên trang đặt vé, bấm **YouTube** để tạm dừng phim mẫu và mở trình phát chính thức của phim. |
+| Không có video | Phim mẫu **Quỹ đạo** dài 12 giây, không âm thanh, phát lặp. Đây là hoạt cảnh tự dựng dành cho bản xem thử. |
+| Mạng lỗi, sai định dạng, thiếu CORS | Giữ hình tĩnh hoặc khung hình cuối, hiện nút **Thử lại**. Việc chọn ghế không bị chặn. |
+| Trình duyệt chặn phát, tiết kiệm dữ liệu hoặc giảm chuyển động | Người xem có thể bấm **Phát**. Khi giảm chuyển động, ánh sáng động mặc định tắt. |
+
+Nút bóng đèn điều khiển đèn phòng. Nút máy chiếu điều khiển riêng ánh sáng hắt theo video. Khi gọi Nex AI, ứng dụng giữ video ở chế độ tắt tiếng và ẩn nút mở YouTube để tránh phát tiếng vào mic. Các thao tác điều khiển góc nhìn hiện có tiếp tục hoạt động. Trình phát không gửi URL, hình ảnh hay âm thanh vào cuộc gọi và không thêm tool.
+
+### Cấu hình phim thật
+
+1. Chạy migration `20261227154000_add_auditorium_trailer` của backend trước khi khởi động API mới. Cột mới cho phép NULL. Giữ nguyên dữ liệu khi nâng cấp.
+2. Đặt tệp được phép trình chiếu tại `/trailers/ten-phim.mp4` trên máy chủ giao diện hoặc dùng CDN HTTPS. Trong **Quản trị → Phim → Cập nhật phim**, nhập đường dẫn vào **Trailer trên màn chiếu 3D**. Giữ URL YouTube cho trang chi tiết. Dùng URL công khai, ổn định, không chứa bí mật. Máy chủ API không tải hay chuyển mã video.
+3. Với CDN, cho phép origin của giao diện qua [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) và thêm chính xác origin CDN vào [media-src](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/media-src) của trang. Kiểm tra cả phản hồi 200 và 206. Dùng đúng MIME, hỗ trợ [HTTP Range](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests) và ưu tiên MP4 H.264 SDR, `yuv420p`, metadata ở đầu tệp (`faststart`). Máy chủ tĩnh phải phục vụ cả `.glb` và `.mp4` trong thư mục assets của bản build.
+4. Mở lại một suất, xác nhận thanh điều khiển ghi **Trailer**. Để xóa nguồn, xóa nội dung ô và lưu. Nếu link cũ trong `Trailer` là file trực tiếp, trình phát vẫn nhận được nguồn này.
+
+### Luồng dữ liệu và ánh sáng
+
+```text
+Phim → GET /api/v1/suat-chieu/:id/ghe → SeatMap3D
+                                             ├─ YouTube → TrailerModal khi bấm
+                                             └─ video trực tiếp hoặc mẫu → VideoTexture
+                                                                            ├─ màn cong
+                                                                            └─ GPU 4 × 2 → ghế, sàn, tường, viền khán giả
+```
+
+- Phản hồi sơ đồ có quyền ưu tiên. Khi API cũ thiếu trường, chỉ lấy từ danh mục nếu cùng mã phim. Giá trị NULL rõ ràng không được thay bằng dữ liệu cũ. Không tra theo tên phim hay yêu cầu Nex AI tìm video.
+- `AuditoriumFilm` quản lý một thẻ video cho mỗi nguồn. Nó tạm dừng khi rạp ngoài vùng nhìn hoặc tab bị ẩn. Nếu người xem đã chủ động dừng, quay lại tab sẽ giữ trạng thái dừng. Sau 15 giây chờ tải liên tục, người dùng có thể thử lại. Xem [hướng dẫn phát tự động](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay).
+- `videoProjection.js` đưa một [VideoTexture](https://threejs.org/docs/pages/VideoTexture.html) vào cả hai lượt vẽ. [requestVideoFrameCallback](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback) báo khung mới ngay cả khi camera đứng yên. Trình duyệt cũ dùng đồng hồ của video khi đang phát. Khung hình được giữ đúng tỉ lệ. Các dải đen không phát sáng.
+- Shader lấy 64 mẫu trong mỗi ô trên lưới 4 × 2. Tính trung bình màu tuyến tính trên GPU, dùng hai [render target](https://threejs.org/docs/pages/RenderTarget.html) luân phiên và làm mượt theo thời gian phim với hằng số 85 ms. Tua hoặc đổi nguồn đặt lại lịch sử. Không đọc pixel video về JavaScript ở mỗi khung hình.
+- `lighting.js` tính đóng góp của mỗi ô theo diện tích, hướng bề mặt và khoảng cách. Đây là xấp xỉ ánh sáng từ nguồn có diện tích. Nó giữ được chênh lệch trái/phải và sáng/tối. Đèn lối đi và biển thoát hiểm độc lập. Không có phép đo quang học của phòng thật hoặc tính che khuất ánh sáng riêng cho từng khán giả.
+- Trình phát [YouTube IFrame](https://developers.google.com/youtube/iframe_api_reference) nằm riêng, giữ kích thước và nút điều khiển theo [quy định nhúng](https://developers.google.com/youtube/terms/required-minimum-functionality). Không trích xuất luồng hoặc lấy mẫu pixel trong iframe.
+
+### Kiểm chứng
+
+Với máy chủ dev cục bộ, chạy thêm các lệnh sau. Hai bài thử trình duyệt dùng Chromium và Playwright đã cài ngoài dự án.
+
+```sh
+node --test tests/projection.test.mjs
+NEX_TEST_URL=http://127.0.0.1:5173 node tests/browser/projection.cjs
+NEX_TEST_URL=http://127.0.0.1:5173 node tests/browser/theatre.cjs
+```
+
+`tests/fixtures/projection.mp4` là mẫu kiểm định tự tạo. Bài thử đo ảnh kết quả trên hai vách, đệm ghế và thảm khi chuyển đen, xám, trắng và đổi chỗ hai nửa đỏ/xanh. Nó kiểm tra tắt ánh sáng động vẫn giữ nội dung màn hình. Bản thử cuộc gọi kiểm tra cùng một video, mic và kết nối khi đổi góc.
 
 ## Chạy và kiểm tra
 

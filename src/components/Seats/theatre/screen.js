@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { videoProjection } from './videoProjection.js';
 
 const W = 1548,
   H = 720;
@@ -110,9 +111,11 @@ export function createProjection(parent, screen, lights, invalidate) {
     mesh.position.copy(screen.position);
     mesh.position.z += z;
     parent.add(mesh);
+    return mesh;
   };
   panel(0.2, -0.035, new THREE.MeshBasicMaterial({ color: 0x050507 }));
-  panel(0, 0, new THREE.MeshBasicMaterial({ map }));
+  const surface = panel(0, 0, new THREE.MeshBasicMaterial({ map }));
+  const movie = videoProjection(surface, screen, lights, invalidate);
   let image;
   const update = (poster, white = false) => {
     if (image) image.onload = image.onerror = null;
@@ -137,7 +140,9 @@ export function createProjection(parent, screen, lights, invalidate) {
   };
   return {
     update,
+    movie,
     dispose() {
+      movie.dispose();
       if (image) image.onload = image.onerror = null;
     },
   };

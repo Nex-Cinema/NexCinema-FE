@@ -62,11 +62,11 @@ const rooms = [
   ),
 ];
 
-const screens = ['Phong cảnh', 'Phim Mai', 'Màn trắng'];
+const screens = ['Phong cảnh', 'Phim Mai', 'Màn trắng', 'Quỹ đạo'];
 
 export default function SeatMap3DPreview() {
   const [index, setIndex] = useState(0);
-  const [screen, setScreen] = useState(0);
+  const [screen, setScreen] = useState(3);
   const [selected, setSelected] = useState([]);
   const [mode, setMode] = useState('3d');
   const [fallback, setFallback] = useState(false);
@@ -143,6 +143,7 @@ export default function SeatMap3DPreview() {
             selectedSeats={selected}
             moviePoster={screen === 1 ? demoPoster : ''}
             whiteScreen={screen === 2}
+            projectFilm={screen === 3}
             onSeatClick={pick}
             onWebGLUnavailable={() => setFallback(true)}
           />
