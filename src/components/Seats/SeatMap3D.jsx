@@ -162,7 +162,7 @@ function Auditorium({
   }, [layout]);
   const last = byId.get(selectedSeats.at(-1)?.MaGheSuatChieu);
   const active = byId.get(eye?.id || focusId) || last || recommended;
-  const info = (!eye && byId.get(hovered)) || active;
+  const info = (!eye && byId.get(hovered?.id)) || active;
   const picked = selected.has(active.id) && active.state === 'available';
   const angles = eye && getSeatPovCamera(active, layout.screen, eye.side);
 
@@ -183,6 +183,7 @@ function Auditorium({
     positions.findIndex(s => s.id === item.id && (!s.side || s.side === side));
   const sitAt = (item, side) => sit(positionIndex(item, side));
   const activeIndex = positionIndex(active, focused?.side || -1);
+  const hoverLabel = hovered && positions[positionIndex(info, hovered.side)]?.label;
   const tap = useEffectEvent(choose);
   const peek = useEffectEvent((id, side) => sitAt(byId.get(id), side));
   const freeOrbit = useEffectEvent(() => changeView({ preset: '' }));
@@ -320,9 +321,9 @@ function Auditorium({
         </div>
         <div className="aud-peek" aria-hidden="true">
           <canvas width="420" height="222" />
-          {hovered && info && (
+          {hoverLabel && (
             <div>
-              <strong>Ghế {info.label}</strong>
+              <strong>Ghế {hoverLabel}{info.span === 2 && ' · Đôi'}</strong>
               <span>{statusText[info.state] || formatVND(info.seat.GiaVeTinhToan)}</span>
             </div>
           )}

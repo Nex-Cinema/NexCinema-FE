@@ -15,6 +15,9 @@ async function exercise(browser, width, touch) {
   });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
   page.setDefaultTimeout(15000);
   const btn = name => page.getByRole('button', { name, exact: true });
   const hall = page.locator('.auditorium');
@@ -28,6 +31,15 @@ async function exercise(browser, width, touch) {
   const tap = async label => {
     const coords = await point(label);
     return touch ? page.touchscreen.tap(...coords) : page.mouse.click(...coords);
+  };
+  const longPress = async (label, offset = 0) => {
+    const [x, y] = await point(label);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + offset, y }] });
+    await hall.locator('.aud-seek strong').waitFor();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+    await idle();
   };
   await page.route('**/api/v1/**', route => route.fulfill({ json: { success: true, data: [] } }));
   await page.goto(root.origin + '/seat-map-3d');
@@ -45,11 +57,40 @@ async function exercise(browser, width, touch) {
   assert.match(await total(), /95\.000/);
   assert(await page.evaluate(() => window.testStage === document.querySelector('.aud-stage canvas')));
   await tap('D3');
+  if (!touch) {
+    // The two sides share a booking ID. Crossing the centre seam should
+    // still render a new view, without selecting or reloading the room.
+    const [x, y] = await point('E1–E2');
+    const preview = page.locator('.aud-peek[data-side]');
+    const peek = async (dx, label) => {
+      await page.mouse.move(x + dx, y);
+      await preview.getByText(label, { exact: true }).waitFor();
+      return preview.locator('canvas').evaluate(canvas => canvas.toDataURL());
+    };
+    const left = await peek(-16, 'Ghế E1 · Đôi');
+    const right = await peek(16, 'Ghế E2 · Đôi');
+    assert(left !== right, 'Both cushions showed the same preview');
+    assert.match(await total(), /\n0\s₫$/);
+  }
   await tap('E1–E2');
   assert.match(await total(), /190\.000/);
   assert.match(await page.locator('.studio-picked').innerText(), /2 người/);
-  await btn('Xem từ E1').click();
+  if (touch) {
+    await longPress('E1–E2', 12);
+    assert.match(await page.locator('.aud-seek strong').innerText(), /E2/);
+    assert.match(await total(), /190\.000/);
+    await btn('Về sơ đồ ghế').click();
+    await idle();
+    await btn('Xem từ E2').click();
+  } else {
+    await btn('Xem từ E1').click();
+  }
   await idle();
+  if (touch) {
+    await btn('Vị trí trước').click();
+    await idle();
+  }
+  assert.match(await page.locator('.aud-seek strong').innerText(), /E1/);
   await btn('Vị trí sau').click();
   await idle();
   assert.match(await page.locator('.aud-seek strong').innerText(), /E2/);
@@ -69,14 +110,7 @@ async function exercise(browser, width, touch) {
   await idle();
   assert.equal(await hall.getAttribute('data-view'), 'center');
   if (touch) {
-    const cdp = await page.context().newCDPSession(page);
-    const [x, y] = await point('D4');
-    const finger = touchPoints =>
-      cdp.send('Input.dispatchTouchEvent', { type: touchPoints.length ? 'touchStart' : 'touchEnd', touchPoints });
-    await finger([{ x, y }]);
-    await page.waitForTimeout(620);
-    await finger([]);
-    await idle();
+    await longPress('D4');
     assert.equal(await hall.getAttribute('data-view'), 'seat');
     assert.match(await page.locator('.aud-seek strong').innerText(), /D4/);
     assert.match(await total(), /95\.000/);

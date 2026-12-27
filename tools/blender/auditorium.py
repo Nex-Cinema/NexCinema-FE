@@ -4,7 +4,7 @@
     # or, from an isolated Python with bpy 4.5 installed
     python tools/blender/auditorium.py
 
-One upholstered shell and one separate arm support live single and twin layouts.
+Separate single and double shells share one arm at each occupied column boundary.
 Coordinates below use the stage convention (X across, Y up, -Z towards screen).
 """
 import math
@@ -49,7 +49,7 @@ def rings(layers, rgb, closed=False):
 
 
 def pad(pos, size, color, radius, bevel, *, tilt=0, wrap=0, taper=0, horizontal=False,
-        steps=3, seam=False, bulge=0):
+        steps=3, seam=False, bulge=0, cup=False):
     x, y, z = pos
     w, h, d = (v / 2 for v in size)
     sections = [(-d, bevel), (-d+bevel*.32, bevel*.25), (-d+bevel, 0),
@@ -82,16 +82,19 @@ def pad(pos, size, color, radius, bevel, *, tilt=0, wrap=0, taper=0, horizontal=
                 u, v = (px-x) * .55, (py-y) * .52
                 inner.append((x+u, y+v, z + sign*(d+bulge) + tilt*v - wrap*(u/w)**2))
             layers.insert(0, inner) if index == 0 else layers.append(inner)
+    if cup:
+        # Continue the top surface into the cup holder, right down to its
+        # rubber floor. An uncut lid would show through at grazing angles.
+        profile = [(.064, .618, leather), (.061, .623, trim), (.054, .623, trim),
+                   (.051, .620, leather), (.049, .613, rubber), (.044, .571, rubber)]
+        count = len(layers[0])
+        tones = [color] * len(layers)
+        for r, height, tone in profile:
+            layers.append([(r*math.cos(i*math.tau/count), height,
+                           -.265-r*math.sin(i*math.tau/count)) for i in range(count)])
+            tones.append(tone)
+        color = tones
     rings(layers, color, seam)
-
-
-def cup():
-    # Dark recessed well, highlight around the turned metal rim and a rubber lip.
-    profile = [(.067, .600), (.070, .624), (.067, .633), (.058, .634),
-               (.054, .630), (.052, .626), (.050, .621), (.042, .618)]
-    layers = [[(r*math.cos(i*math.pi/10), y, -.265-r*math.sin(i*math.pi/10))
-               for i in range(20)] for r, y in profile]
-    rings(layers, [rubber, leather, trim, trim, leather, rubber, rubber, rubber])
 
 
 def part(name):
@@ -99,7 +102,7 @@ def part(name):
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
     for poly in mesh.polygons:
-        poly.use_smooth = len(poly.vertices) == 4
+        poly.use_smooth = name == 'Loveseat' or len(poly.vertices) == 4
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     # The baked occlusion is part of the vertex colour. The browser only changes
@@ -157,16 +160,71 @@ pad((0, .366, -.112), (.728, .793, .014), wine, .098, .005, horizontal=True, til
 pad((0, .421, -.104), (.675, .732, .095), cloth, .089, .035, horizontal=True, tilt=.04, wrap=-.018, steps=2)
 shell = part('Shell')
 
-pad((0, .288, -.011), (.158, .561, .788), plastic, .073, .031, steps=2)
-pad((0, .112, -.014), (.167, .15, .719), rubber, .039, .012, steps=1)
-pad((0, .556, -.056), (.184, .843, .123), leather, .087, .025, horizontal=True)
-pad((0, .54, -.056), (.187, .837, .013), rubber, .084, .003, horizontal=True, seam=True, steps=2)
-cup()
+pad((0, .288, -.011), (.158, .561, .73), plastic, .068, .028, steps=3)
+pad((0, .112, -.014), (.153, .15, .699), rubber, .039, .012, steps=1)
+pad((0, .556, -.056), (.184, .843, .123), leather, .087, .025, horizontal=True, steps=4, cup=True)
+pad((0, .54, -.056), (.187, .846, .012), rubber, .088, .003, horizontal=True, seam=True, steps=4)
 part('Arm')
-# Only twin seats use this coloured bridge between the two cushions.
-pad((0, .338, -.112), (.228, .744, .167), wine, .052, .023, horizontal=True, steps=2)
-pad((0, .695, .248), (.235, .792, .159), wine, .05, .031, tilt=.145, steps=2)
-part('Bridge')
+
+
+def channel_panel(center, size, rolls, *, front=False):
+    # Each cross-section runs from the shoulder down to the lower edge
+    # and back inside the case. Reverse the winding on the front inserts.
+    cx, cy, cz = center
+    w, h = (v / 2 for v in size)
+    facing = -1 if front else 1
+    tilt, wrap = (.17, .016) if front else (.146, .048)
+    layers, tones = [], []
+    for i in range(rolls * 6 + 1):
+        u = i / (rolls * 3) - 1
+        roll = math.sin((i % 6)*math.pi/6) ** .6
+        base = cz - wrap*u*u
+        edge = max(0, (abs(u)-.84)/.16)
+        height = h - .064*edge*edge
+        crown = .031 + roll * .009
+        section = [(height, -.046), (height, .011), (height-.016, .025),
+                   (height-.052, crown), (.43*height, crown+.006), (-.53*height, crown+.005),
+                   (.048-height, crown), (.012-height, .024), (-height, .01), (-height, -.046)]
+        layers.append([(cx+facing*w*u, cy+v, base + tilt*v + facing*z) for v, z in section])
+        tones.append(tuple(c*(.62+.38*roll) for c in cloth))
+    rings(layers, tones)
+
+
+def loveseat():
+    # One case and one bench across two 0.93 m bays. The armrest at each
+    # outside edge occupies 94 mm of the bay. Keep the centre unobstructed.
+    pad((0, .154, -.044), (1.56, .298, .718), rubber, .067, .026, steps=2)
+    pad((0, .212, -.37), (1.612, .262, .162), wine, .072, .036, tilt=-.19)
+    pad((0, .35, -.106), (1.65, .813, .18), cloth, .106, .044, horizontal=True, tilt=.043)
+    pad((0, .345, -.106), (1.658, .821, .016), wine, .109, .005, horizontal=True, tilt=.043, seam=True)
+    pad((0, .626, .286), (1.656, .99, .211), wine, .15, .05, tilt=.146, wrap=.058)
+    pad((0, .668, .36), (1.618, .903, .122), cloth, .144, .038, tilt=.146, wrap=.058)
+    pad((0, .649, .412), (1.554, .814, .014), trim, .123, .003, tilt=.146, wrap=.049, seam=True)
+    channel_panel((0, .646, .407), (1.522, .764), 8)
+
+    for side in (-1, 1):
+        x = side * .406
+        # The two cushion crowns meet over a continuous upholstered base.
+        pad((x, .424, -.111), (.811, .763, .119), cloth, .092, .044,
+            horizontal=True, tilt=.045, wrap=-.013)
+        pad((x, .652, .174), (.81, .607, .208), cloth, .092, .066,
+            tilt=.175, wrap=.043, bulge=.021)
+        channel_panel((x, .734, .065), (.603, .388), 3, front=True)
+        pad((side*.737, .657, .082), (.129, .47, .164), cloth, .064, .041,
+            tilt=.183, taper=-.044, steps=2)
+        pad((x, 1.007, .213), (.783, .275, .231), cloth, .109, .066,
+            tilt=.133, wrap=.033, bulge=.019, steps=4)
+        pad((x, 1.007, .167), (.786, .278, .011), wine, .111, .004,
+            tilt=.133, wrap=.033, seam=True, steps=4)
+    # A deep claret finish for the standalone model. The theatre shader
+    # uses the red channel as the base brightness for live seat states.
+    for i, (r, g, b) in enumerate(colors):
+        if r > 3 * g:
+            colors[i] = (.63*r, g*.67, b*1.1)
+    part('Loveseat')
+
+
+loveseat()
 
 # Anonymous seated figures for the optional line-of-sight simulation.
 # Profiles are (height, half width, front-to-back radius, offset, colour).
@@ -216,15 +274,18 @@ bpy.ops.export_scene.gltf(
     filepath=str(asset / 'recliner.glb'), export_format='GLB', export_yup=True,
     export_texcoords=False, export_animations=False, export_vertex_color='ACTIVE',
 )
-# Optional editable source with the pieces assembled in a seating pair.
-if os.environ.get('NEX_BLEND'):
-    for name, xs in (('Shell', (-.465, .465)), ('Arm', (-.93, 0, .93)), ('Bridge', ()),
-                     ('Guest', (-.465,)), ('GuestLong', (.465,))):
-        obj = bpy.data.objects[name]
-        obj.hide_set(not xs)
-        for j, value in enumerate(xs):
-            piece = obj if j == 0 else obj.copy()
-            if j:
-                bpy.context.collection.objects.link(piece)
-            piece.location.x = value
-    bpy.ops.wm.save_as_mainfile(filepath=os.environ['NEX_BLEND'])
+# A standalone pair for asset inspection, with linked armrests on the outside.
+if os.environ.get('NEX_LOVESEAT') or os.environ.get('NEX_BLEND'):
+    for name in ('Guest', 'GuestLong', 'Shell'):
+        bpy.data.objects.remove(bpy.data.objects[name], do_unlink=True)
+    left = bpy.data.objects['Arm']
+    right = left.copy()
+    bpy.context.collection.objects.link(right)
+    left.location.x, right.location.x = -.93, .93
+    if os.environ.get('NEX_LOVESEAT'):
+        bpy.ops.export_scene.gltf(
+            filepath=os.environ['NEX_LOVESEAT'], export_format='GLB', export_yup=True,
+            export_texcoords=False, export_animations=False, export_vertex_color='ACTIVE',
+        )
+    if os.environ.get('NEX_BLEND'):
+        bpy.ops.wm.save_as_mainfile(filepath=os.environ['NEX_BLEND'])

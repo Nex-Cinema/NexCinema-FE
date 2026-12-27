@@ -52,6 +52,7 @@ export function createViewer(stage, layout, callbacks) {
   let byId = new Map(layout.seats.map(item => [item.id, item]));
   let selected = emptySelection,
     focus = null,
+    focusSide = 0,
     repaint,
     showLabels = true,
     audience = true;
@@ -265,11 +266,13 @@ export function createViewer(stage, layout, callbacks) {
     zoom: zoomBy,
     hover(point) {
       const hit = point && !transition && !eye ? markers.at(point, width, height, showLabels) : null;
+      const side = hit ? markers.sideAt(hit, point) : 0;
       stage.dataset.cursor = hit ? (byId.get(hit).state === 'available' ? 'pointer' : 'not-allowed') : 'grab';
-      if (hit !== focus) {
+      if (hit !== focus || side !== focusSide) {
         focus = hit;
-        callbacks.hover(hit);
-        previewSeat(hit, hit ? markers.sideAt(hit, point) : 0);
+        focusSide = side;
+        callbacks.hover(hit ? { id: hit, side } : null);
+        previewSeat(hit, side);
         refresh();
       }
     },

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
-import { buildSeatMap3DLayout, getSeatPovCamera, PRESET_ANGLES } from '../src/utils/seatMap3DHelper.js';
+import { PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { buildSeatMap3DLayout, getSeatPovCamera, PRESET_ANGLES, SEAT_3D_DIMENSIONS } from '../src/utils/seatMap3DHelper.js';
 import { overviewPose, seatedPose } from '../src/components/Seats/theatre/camera.js';
 
 function room(rows, cols, aisles = {}) {
@@ -44,6 +46,24 @@ test('the two eye positions of a couple seat share a single selectable seat with
   const right = getSeatPovCamera(hall.seats[0], hall.screen, 1);
   assert.ok(left.target.x < right.target.x);
   assert.ok(left.offCenter > right.offCenter);
+});
+
+test('the exported loveseat fits between the shared arms and has a continuous seat without a divider', async () => {
+  const file = await readFile(new URL('../src/assets/theatre/recliner.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '');
+  const pitch = SEAT_3D_DIMENSIONS.colSpacing;
+  const seat = scene.getObjectByName('Loveseat');
+  const arm = scene.getObjectByName('Arm');
+  assert.ok(seat?.geometry.hasAttribute('color'), 'upholstery needs baked vertex colours');
+  const box = seat.geometry.boundingBox;
+  const armBox = arm.geometry.boundingBox;
+  assert.ok(box.min.x >= -pitch + armBox.max.x && box.max.x <= pitch + armBox.min.x);
+  assert.ok(box.max.y < 1.21, 'headrest must clear the seated camera');
+  const below = new Vector3(0, -1, 0);
+  for (const x of [-pitch / 2, 0, pitch / 2]) {
+    const [hit] = new Raycaster(new Vector3(x, 1, -0.2), below).intersectObject(seat);
+    assert.ok(hit && hit.point.y > 0.38 && hit.point.y < 0.52, `unexpected cushion height at ${x}`);
+  }
 });
 
 test('picking another row changes the screen angle without changing the camera lens', () => {

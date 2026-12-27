@@ -45,16 +45,22 @@ export async function loadSeats(scene, layout, uniforms, isDisposed) {
     else parts[object.name] = object.geometry;
   });
   if (isDisposed()) return null;
-  const shells = [],
+  const singles = [],
+    pairs = [],
     arms = [],
-    bridges = [];
+    places = [];
   const boundaries = new Set();
   for (const item of layout.seats) {
     const { position, span, id, colIndex, rowIndex } = item;
     const { x, y, z } = position;
-    for (let i = 0; i < span; i++) {
-      shells.push({ id, x: x + (i - (span - 1) / 2) * pitch, y, z });
-      if (i > 0) bridges.push({ id, x: x + (i - span / 2) * pitch, y, z });
+    // A loveseat has one frame and one selection, but two potential viewers.
+    if (span === 2) {
+      pairs.push({ id, x, y, z });
+      places.push({ id, x: x - pitch / 2, y, z }, { id, x: x + pitch / 2, y, z });
+    } else {
+      const place = { id, x, y, z };
+      singles.push(place);
+      places.push(place);
     }
     // Adjacent seats share one arm. There is no divider inside a couple unit.
     for (const edge of [-1, 1]) {
@@ -81,13 +87,13 @@ export async function loadSeats(scene, layout, uniforms, isDisposed) {
     scene.add(mesh);
     return { mesh, instances, accent };
   };
-  const upholstered = [batch(parts.Shell, shells), batch(parts.Bridge, bridges)].filter(Boolean);
+  const upholstered = [batch(parts.Shell, singles), batch(parts.Loveseat, pairs)].filter(Boolean);
   batch(parts.Arm, arms);
   contacts(scene, layout);
 
   const people = theatreMaterial(uniforms, true);
   people.defines.AUDIENCE = 1;
-  const guests = [batch(parts.Guest, shells, people), batch(parts.GuestLong, shells, people)];
+  const guests = [batch(parts.Guest, places, people), batch(parts.GuestLong, places, people)];
   const clothes = [0x324960, 0x5f4542, 0x312939, 0x596769, 0x6d4d48];
   const color = new THREE.Color();
   const guest = new THREE.Object3D();
@@ -97,7 +103,7 @@ export async function loadSeats(scene, layout, uniforms, isDisposed) {
     });
     if (eye && audience) {
       const current = byId.get(eye.id);
-      shells.forEach(({ id, x, y, z }, i) => {
+      places.forEach(({ id, x, y, z }, i) => {
         const item = byId.get(id);
         const offset = current.rowIndex - item.rowIndex;
         // Simulated occupants are independent of bookings. Only rows ahead
