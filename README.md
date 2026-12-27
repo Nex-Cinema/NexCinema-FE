@@ -1,6 +1,6 @@
 # Cinema Booking System - Frontend
 
-[Hướng dẫn Nex AI, sơ đồ ghế và kiểm thử](docs/NEX_ASSISTANT.md) · [API đặt vé](https://github.com/Nex-Cinema/backend)
+[Phòng chiếu 3D](docs/3D_AUDITORIUM.md) · [Hướng dẫn Nex AI, sơ đồ ghế và kiểm thử](docs/NEX_ASSISTANT.md) · [API đặt vé](https://github.com/Nex-Cinema/backend)
 
 ## Giới thiệu
 

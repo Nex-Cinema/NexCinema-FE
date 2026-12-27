@@ -42,7 +42,7 @@
 .studio-mode button { padding-inline: 14px; gap: 6px; height: 36px; border-radius: 20px; }
 .studio-mode [aria-pressed="true"] { background: var(--client-surface); box-shadow: 0 1px 4px rgb(0 0 0 / .14); color: var(--client-primary); }
 .studio-mode button:disabled { opacity: .4; }
-.studio-map.is-3d { min-height: 440px; }
+.studio-map.is-3d { height: clamp(466px, calc(100svh - 324px), 710px); }
 .studio-map { margin-inline: 16px; height: clamp(340px,calc(100dvh - 486px),660px); display: flex; }
 .map-message { flex: 1; display: grid; gap: 12px; justify-items: center; align-content: center; font-size: 14px; color: var(--client-muted); }
 .floor-scroll { flex: 1; display: flex; overflow: auto; border-radius: 14px; background: var(--client-surface-soft); }
@@ -101,4 +101,45 @@
   .studio-toolbar h2 { width: 100%; }
   .studio-mode { margin-left: auto; }
   .studio-bottom > button { flex: 1; }
+}
+/* Keep checkout outside the interactive 3D frame, even on short screens. */
+.seat-studio:has(.is-3d) .studio-bottom { position: static; padding-block: 12px; }
+.seat-studio:has(.is-3d) .studio-header { border-bottom: 0; }
+.studio-page:has(.is-3d) .booking-step {
+  flex-direction: row;
+  gap: 8px;
+}
+.studio-page:has(.is-3d) .booking-step-rule { margin-bottom: 0; }
+.studio-page:has(.is-3d) .booking-step-label.text-neutral-400 { color: var(--client-muted); }
+@media (min-width: 921px) {
+  .seat-studio:has(.is-3d) { grid-template-columns: minmax(0,1fr) auto; }
+  .seat-studio:has(.is-3d) > :not(.studio-header, .studio-toolbar) { grid-column:1/-1; }
+  .seat-studio:has(.is-3d) .studio-toolbar { padding-left:0; }
+  .seat-studio:has(.is-3d) .studio-header { padding-block:12px; }
+  .seat-studio:has(.is-3d) .studio-title h1 { font-size:22px; }
+}
+.seat-studio:has(.is-3d) .studio-toolbar h2 {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+}
+@media (max-width: 920px) {
+  .seat-studio:has(.is-3d) .studio-header { padding-bottom:0; }
+  .studio-page:has(.is-3d) .booking-steps { padding:0 6px; }
+  .studio-page:has(.is-3d) .booking-step-index {
+    width:23px; height:23px; font-size:11px;
+  }
+  .studio-page:has(.is-3d) .booking-step-label { font-size:11px; }
+  .studio-page:has(.is-3d) .booking-step-rule { margin-inline:5px; }
+}
+@media (max-width:720px) {
+  .studio-map.is-3d { height:clamp(375px, calc(100svh - 433px), 590px); }
+  .seat-studio:has(.is-3d) .studio-header { padding-top:9px; }
+  .seat-studio:has(.is-3d) .studio-toolbar { padding-block: 9px; }
+  .seat-studio:has(.is-3d) .studio-mode { margin-left:auto; }
+  .seat-studio:has(.is-3d) .studio-bottom {
+    padding-bottom: max(12px,env(safe-area-inset-bottom));
+  }
 }

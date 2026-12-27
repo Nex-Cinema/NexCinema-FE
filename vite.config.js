@@ -49,6 +49,20 @@ export default defineConfig(({ command, mode }) => {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
+    // Keep both vendor chunks behind the existing lazy 3D import. Changes
+    // to seating or controls can reuse the cached engine and WebGL renderer.
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'three-core', test: /\/three\/build\/three\.core\.js$/ },
+              { name: 'three-webgl', test: /\/three\/build\/three\.module\.js$/ },
+            ],
+          },
+        },
+      },
+    },
     content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
     theme: {
       extend: {

@@ -1,0 +1,142 @@
+/* Exercise the same WebGL component as checkout, on the local demo only.
+   Run with NEX_TEST_URL=http://localhost:5173 node tests/browser/theatre.cjs */
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const root = new URL(process.env.NEX_TEST_URL || 'http://localhost:5173');
+assert(['localhost', '127.0.0.1', '[::1]'].includes(root.hostname));
+
+async function exercise(browser, width, touch) {
+  const page = await browser.newPage({
+    viewport: { width, height: touch ? 844 : 940 },
+    hasTouch: touch,
+    isMobile: touch,
+    deviceScaleFactor: touch ? 2 : 1,
+    reducedMotion: touch ? 'reduce' : 'no-preference',
+  });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.setDefaultTimeout(15000);
+  const btn = name => page.getByRole('button', { name, exact: true });
+  const hall = page.locator('.auditorium');
+  const idle = () => page.waitForSelector('.auditorium[data-ready="true"] .aud-stage:not([data-moving])');
+  const point = async label => {
+    const seat = page.locator(`[data-seat="${label}"]`);
+    await seat.waitFor();
+    const rect = await seat.boundingBox();
+    return [rect.x + rect.width / 2, rect.y + rect.height / 2];
+  };
+  const tap = async label => {
+    const coords = await point(label);
+    return touch ? page.touchscreen.tap(...coords) : page.mouse.click(...coords);
+  };
+  await page.route('**/api/v1/**', route => route.fulfill({ json: { success: true, data: [] } }));
+  await page.goto(root.origin + '/seat-map-3d');
+  await idle();
+  await page.evaluate(() => {
+    window.testStage = document.querySelector('.aud-stage canvas');
+  });
+  const total = () => page.locator('.studio-total').innerText();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await tap('B3');
+  assert.match(await total(), /\n0\s₫$/);
+  await tap('C4');
+  assert.match(await total(), /\n0\s₫$/);
+  await tap('D3');
+  assert.match(await total(), /95\.000/);
+  assert(await page.evaluate(() => window.testStage === document.querySelector('.aud-stage canvas')));
+  await tap('D3');
+  await tap('E1–E2');
+  assert.match(await total(), /190\.000/);
+  assert.match(await page.locator('.studio-picked').innerText(), /2 người/);
+  await btn('Xem từ E1').click();
+  await idle();
+  await btn('Vị trí sau').click();
+  await idle();
+  assert.match(await page.locator('.aud-seek strong').innerText(), /E2/);
+  assert.match(await total(), /190\.000/);
+  await btn('Bỏ E1–E2').click();
+  assert.equal(await page.locator('.studio-picked button').count(), 0);
+  await page.getByLabel('Đổi góc nhìn theo ghế').selectOption('2');
+  await idle();
+  const frontAngle = parseInt(await page.locator('.aud-angle strong').innerText(), 10);
+  await page.getByLabel('Đổi góc nhìn theo ghế').selectOption('20');
+  await idle();
+  assert(frontAngle > parseInt(await page.locator('.aud-angle strong').innerText(), 10));
+  await btn('Mô phỏng khán giả').click();
+  await btn('Giảm ánh sáng').click();
+  await btn('Chọn D3').click();
+  await btn('Về sơ đồ ghế').click();
+  await idle();
+  assert.equal(await hall.getAttribute('data-view'), 'center');
+  if (touch) {
+    const cdp = await page.context().newCDPSession(page);
+    const [x, y] = await point('D4');
+    const finger = touchPoints =>
+      cdp.send('Input.dispatchTouchEvent', { type: touchPoints.length ? 'touchStart' : 'touchEnd', touchPoints });
+    await finger([{ x, y }]);
+    await page.waitForTimeout(620);
+    await finger([]);
+    await idle();
+    assert.equal(await hall.getAttribute('data-view'), 'seat');
+    assert.match(await page.locator('.aud-seek strong').innerText(), /D4/);
+    assert.match(await total(), /95\.000/);
+    await btn('Về sơ đồ ghế').click();
+    await idle();
+  } else {
+    await page.mouse.move(...(await point('C2')));
+    await page.locator('.aud-peek[data-side]').waitFor();
+    assert.match(await page.locator('.aud-peek').innerText(), /C2/);
+    await page.mouse.down();
+    await page.mouse.move(435, 400, { steps: 5 });
+    await page.mouse.up();
+    assert.equal(await hall.getAttribute('data-view'), 'orbit');
+    assert.match(await total(), /95\.000/);
+    await btn('Toàn màn hình').click();
+    await btn('Thoát toàn màn hình').click();
+  }
+  await btn('Từ trên').click();
+  await idle();
+  await btn('2D').click();
+  assert.match(await total(), /95\.000/);
+  assert.equal(await page.locator('.seat-grid [aria-pressed=true]').count(), 1);
+  await btn('3D').click();
+  await idle();
+  await page.getByLabel('Chọn phòng chiếu').selectOption('1');
+  await idle();
+  assert.equal(await page.locator('.studio-picked button').count(), 0);
+  assert.equal(await page.locator('.aud-marker').count(), 59);
+  assert.equal(await page.locator('[data-seat="E1"]').count(), 1);
+  await btn('Từ trên').click();
+  await idle();
+  await page.getByLabel('Nội dung màn chiếu').selectOption('2');
+  await tap('H6–H7');
+  assert.match(await total(), /190\.000/);
+  await page.evaluate(() =>
+    document
+      .querySelector('.aud-stage canvas')
+      .dispatchEvent(new Event('webglcontextlost', { cancelable: true })),
+  );
+  await page.locator('.seat-grid').waitFor();
+  assert(await btn('3D').isDisabled());
+  assert.match(await total(), /190\.000/);
+  assert.deepEqual(errors, []);
+  console.log('PASS', width, 'selection, POV, live canvas, camera gestures, aisles, 2D fallback');
+  await page.close();
+}
+
+(async () => {
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+    args: ['--enable-unsafe-swiftshader'],
+  });
+  try {
+    await exercise(browser, 1360, false);
+    await exercise(browser, 390, true);
+  } finally {
+    await browser.close();
+  }
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -4,6 +4,8 @@ import { ArrowRight, AudioLines, Box, CalendarDays, ChevronLeft, Grid2x2, X } fr
 import toast from 'react-hot-toast';
 import { cancelHeldSeats, getSeatMap, holdSeats } from '../../api/bookingApi';
 import { SeatLegend } from '../../components/Seats/SeatVisuals';
+import AuditoriumKey from '../../components/Seats/AuditoriumKey';
+import { getMovieVisuals } from '../../utils/visualHelper';
 import SeatMap2D from '../../components/Seats/SeatMap2D';
 import useLiveSeats from '../../hooks/customer/useLiveSeats';
 import { refreshSeats } from '../../utils/seatRefresh';
@@ -180,11 +182,12 @@ const SeatSelection = ({
           {showtimeId && <button className="client-secondary-button" onClick={() => { setError(false); setRevision(n => n + 1); }}>Thử lại</button>}
         </div> : !ready ? <Loading /> : view3D ? (
           <Suspense fallback={<Loading />}>
-            <SeatMap3D moviePoster={movie.backdrop_path || movie.poster_path} data={latest} selectedSeats={selected} onSeatClick={toggle} onWebGLUnavailable={fallback} />
+            <SeatMap3D moviePoster={getMovieVisuals(movie).backdrop} data={latest} selectedSeats={selected} onSeatClick={toggle} onWebGLUnavailable={fallback} />
           </Suspense>
         ) : <SeatMap2D invalidSeatKeys={gaps.invalidSeatKeys} data={latest} selectedSeats={selected} onSeatClick={toggle} />}
       </div>
-      <SeatLegend className="studio-key" />
+      {view3D && ready ? <AuditoriumKey maintenance={latest.Ghe.some(s => s.TrangThai === 'BAO_TRI')} />
+        : <SeatLegend className="studio-key" />}
       {ready && offline && (
         <p className="px-5 pb-3 text-xs text-amber-900" role="status">Đang kết nối lại. Rạp sẽ kiểm tra tình trạng và giá ghế khi bạn giữ chỗ.</p>
       )}
