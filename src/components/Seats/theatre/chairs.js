@@ -36,7 +36,12 @@ function contacts(scene, layout) {
 }
 
 export async function loadSeats(scene, layout, uniforms, isDisposed) {
-  const model = await new GLTFLoader().loadAsync(reclinerUrl);
+  // The private preview bundles this GLB inside the lazy chunk. Parse those
+  // bytes locally so its same-origin network policy can stay unchanged.
+  const loader = new GLTFLoader();
+  const model = reclinerUrl.startsWith('data:')
+    ? await loader.parseAsync(Uint8Array.from(atob(reclinerUrl.split(',')[1]), c => c.charCodeAt(0)).buffer, '')
+    : await loader.loadAsync(reclinerUrl);
   const parts = {};
   model.scene.traverse(object => {
     if (!object.isMesh) return;
