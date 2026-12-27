@@ -72,7 +72,7 @@ const useCallSeats = (paused) => {
     const diff = refreshSeats(active.map, map, active.selected);
     if (!diff) return;
     const lost = diff.layout || (active.selected.length && !diff.selection.length);
-    update(selection(active, map, diff.selection, lost ? changed : active.notice));
+    update(selection(diff.layout ? { ...active, view: null } : active, map, diff.selection, lost ? changed : active.notice));
   }, offline => {
     if (current.current?.map) update({ ...current.current, offline });
   });
@@ -80,19 +80,27 @@ const useCallSeats = (paused) => {
   const edit = useCallback((action, labels = []) => {
     const active = current.current;
     if (!active?.map || !active.visible) return { status: 'unavailable' };
-    const { selected, error, inspect } = changeSeats(active, action, labels);
+    const { selected, error, inspect, view } = changeSeats(active, action, labels);
+    if (action === 'show' && inspect) return seatFacts(update({ ...active, view: null }));
     if (inspect) return seatFacts(active, inspect);
+    if (view) return seatFacts(update({ ...active, view, notice: '' }));
     if (error) {
       update({ ...active, notice: error });
       return { ...seatFacts(active), error };
     }
     return seatFacts(update(selection(active, active.map, selected)));
   }, [update]);
+  const setView = useCallback((map, view, noWebGL = false) => {
+    const active = current.current;
+    if (!active?.visible || active.map !== map || paused) return;
+    update({ ...active, view, noWebGL, notice: noWebGL ? 'Thiết bị không hỗ trợ 3D. Đã quay về sơ đồ 2D.' : '' });
+  }, [paused, update]);
+
   const tap = seat => {
     if (!room?.map || room !== current.current || paused) return;
     edit(room.selected.includes(seat) ? 'remove' : 'add', [seat.TenGhe]);
   };
-  return { room, read, clear, hide, open, edit, tap };
+  return { room, read, clear, hide, open, edit, tap, setView };
 };
 
 export default useCallSeats;

@@ -171,6 +171,73 @@ async function test(browser) {
     assert.deepEqual(await labels(), facts.offers[0].seats);
     await connected();
     await audit(p, 'companion-map');
+    if (process.env.TEST_3D === '1') {
+      const room = p.locator('.room-theatre .auditorium');
+      const idle = () => p.locator('.room-theatre .auditorium[data-ready=true] .aud-stage:not([data-moving])').waitFor({ timeout:12000 });
+      const draft = await labels();
+      await p.evaluate(() => { hardware.originalTrack = hardware.outgoing; });
+      await talk('So góc nhìn từ D3 và E4 cho mình.');
+      const comparison = await select('preview', ['D3', 'E4']);
+      assert.equal(comparison.preview.seat, 'D3');
+      assert.equal(comparison.preview.comparison.length, 2);
+      assert(comparison.preview.comparison[0].screenAngleDeg > comparison.preview.comparison[1].screenAngleDeg);
+      assert.deepEqual(comparison.selected.map(s=>s.seat), draft);
+      await idle();
+      await p.evaluate(() => { hardware.viewer = document.querySelector('.aud-stage canvas'); });
+      await visual('theatre-phone');
+      await audit(p, 'theatre-phone');
+      for (const [width,height] of [[320,568],[375,812],[430,932],[568,320],[844,390],[920,640],[390,844]]) {
+        await p.setViewportSize({width,height});
+        await visual('theatre-' + width);
+        const reachable = await p.evaluate(() => ['.aud-action', '.mini-call .call-end', '.room-view-toggle'].every(selector => {
+          const control = document.querySelector(selector);
+          if (!control) return false;
+          const r = control.getBoundingClientRect();
+          return control.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }));
+        assert(reachable, 'Camera and call controls must remain reachable at ' + width);
+      }
+      await p.locator('.room-view-compare button').last().click();
+      await idle();
+      assert.match(await room.locator('.aud-seek strong').innerText(), /E4/);
+      assert.equal((await select('inspect')).preview.seat, 'E4');
+      assert(await button('Chốt suất này').isDisabled());
+      await talk('Đặt đi');
+      assert.equal((await hold()).status, 'preview_only');
+      assert.equal(writes.length,0);
+      await talk('Thử sang trái một ghế');
+      assert.equal((await select('view_left')).preview.seat, 'E3');
+      await idle();
+      assert.match(await room.locator('.aud-seek strong').innerText(), /E3/);
+      assert.equal((await select('lights_off')).preview.lights, 'dim');
+      assert.equal((await select('audience_off')).preview.simulatedAudience, false);
+      await click('Bật đèn rạp');
+      assert.equal((await select('inspect')).preview.lights, 'on');
+      await click('Mô phỏng khán giả');
+      await p.setViewportSize({ width: 1360, height: 900 });
+      await visual('theatre-wide');
+      await audit(p, 'theatre-wide');
+      await select('overview');
+      await idle();
+      assert.equal(await room.getAttribute('data-view'), 'center');
+      await visual('theatre-overview');
+      await select('preview', ['C3']);
+      await idle();
+      assert(await button('Chốt suất này').isEnabled());
+      assert.equal(writes.length,0);
+      assert(await p.evaluate(() => hardware.outgoing === hardware.originalTrack &&
+        hardware.viewer === document.querySelector('.aud-stage canvas')));
+      await connected();
+      await select('show');
+      await p.locator('.seat-grid').waitFor();
+      assert.deepEqual(await labels(),draft);
+      await click('Xem góc nhìn 3D');
+      await idle();
+      await click('Về sơ đồ 2D');
+      await p.setViewportSize({ width:390, height:844 });
+      await connected();
+      console.log('PASS independent 3D view, comparison, hold guard, 2D return, persistent microphone and peer');
+    }
     const sizes = [[390, 844], [320, 568], [360, 740], [375, 667], [430, 932], [568, 320], [844, 390], [768, 1024], [920, 600], [1280, 820]];
     for (const [width, height] of sizes) {
       await p.setViewportSize({ width, height });
@@ -314,6 +381,9 @@ async function test(browser) {
 }
 
 (async () => {
-  const browser = await playwright[engine].launch({ executablePath: process.env.TEST_BROWSER_PATH || undefined });
+  const browser = await playwright[engine].launch({
+    executablePath: process.env.TEST_BROWSER_PATH || undefined,
+    ...(process.env.TEST_3D === '1' && engine === 'chromium' && { args: ['--enable-unsafe-swiftshader'] }),
+  });
   try { await test(browser); } finally { await browser.close(); }
 })().catch(error => { console.error(error.stack); process.exitCode = 1; });

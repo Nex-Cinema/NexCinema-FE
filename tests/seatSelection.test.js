@@ -153,3 +153,66 @@ test('voice seat edits respect the two-single-seat exception and multi-letter ro
   room.Ghe.push(chair('AA', 2));
   assert.equal(gapAt(room, [line[1]]), 'AA1');
 });
+test('voice preview compares two real positions without rewriting the draft, price or identity', async () => {
+  const before = draft('C3', 'C4');
+  const view = changeSeats(before, 'preview', ['a 03', 'D3']).view;
+  const active = { ...before, visible: true, view };
+  const facts = seatFacts(active);
+  assert.deepEqual(facts.selected.map(s => s.seat), ['C3', 'C4']);
+  assert.equal(facts.totalVND, 180000);
+  assert.equal(facts.preview.seat, 'A3');
+  assert.equal(facts.preview.selected, false);
+  assert.equal(facts.preview.approximate, true);
+  assert(facts.preview.comparison[0].screenAngleDeg > facts.preview.comparison[1].screenAngleDeg);
+  assert(!JSON.stringify(facts).includes('private-'));
+  assert.equal(explicitHold('Đặt đi', active), false);
+  const same = { ...active, view: changeSeats(active, 'preview', ['C4']).view };
+  assert.equal(explicitHold('Đặt đi', same), true);
+  assert.equal(changeSeats(active, 'view_forward').view, undefined);
+  assert.equal(changeSeats(active, 'preview', ['B3', 'X5']).view, undefined);
+  assert.equal(changeSeats({ ...active, noWebGL:true }, 'preview', ['A2']).view, undefined);
+  const call = { name: 'select_seats', arguments: '{"action":"preview","labels":["D3","E4"]}' };
+  const output = await answerTool(call, assert.fail, assert.fail, '', assert.fail, (action, labels) =>
+    seatFacts({ ...before, view: changeSeats(before, action, labels).view }));
+  assert.deepEqual(output.preview.comparison.map(p => p.seat),['D3','E4']);
+});
+
+test('voice can move between two sides of the same double seat without changing its quantity', () => {
+  const before = draft('E3');
+  const right = { ...before, visible: true, view: changeSeats(before, 'preview', ['E4']).view };
+  const left = { ...right, view: changeSeats(right, 'view_left').view };
+  assert.equal(seatFacts(right).preview.seat,'E4');
+  assert.equal(seatFacts(left).preview.seat,'E3');
+  assert.equal(seatFacts(left).preview.unit,'E3–E4');
+  assert.equal(seatFacts(right).preview.selected,true);
+  assert.equal(seatFacts(left).partySize,2);
+  assert.equal(seatFacts(left).totalVND,160000);
+  const next = changeSeats(right, 'view_forward').view;
+  assert.equal(next.label, 'D4');
+  const dimmed = changeSeats({ ...right, view: next }, 'lights_off').view;
+  assert.equal(dimmed.label,'D4');
+  assert.equal(dimmed.dim,true);
+  assert.equal(changeSeats(right, 'audience_off').view.audience,false);
+  assert.equal(changeSeats(right, 'overview').view.label,null);
+  assert.equal(changeSeats(right, 'top').view.preset,'top');
+  assert.equal(changeSeats(right, 'view_right').view.label,'E5');
+  assert.equal(changeSeats(draft('D3'), 'view_back').view.label,'E3');
+  assert.equal(changeSeats(draft('D3'), 'preview').view.label,'D3');
+});
+
+test('a view-only tool never upgrades invalid seats to a selection or accepts unexpected arguments', () => {
+  for (const args of [
+    {action:'preview',labels:['B1','C4','E3']},
+    {action:'preview',labels:[' ']}, {action:'preview',labels:[4]},
+    {action:'lights_on',labels:['C2']}, {action:'preview',labels:[],paymentId:'untrusted'},
+    {action:'view_back',labels:[],hold:true},
+  ]) assert.equal(validSeatAction(args), false);
+  const view = changeSeats(room, 'preview', ['B1']).view;
+  const result = seatFacts({ ...room, view });
+  assert.equal(result.preview.available,false);
+  assert.equal(result.preview.selected,false);
+  assert(!('priceVND' in result.preview));
+  assert.equal(changeSeats(room,'replace',['B1']).selected,undefined);
+  assert.deepEqual(labels(move('right')),['C4','C5']);
+  assert.equal(changeSeats(room,'view_right').view.label,'C4');
+});

@@ -239,6 +239,12 @@ export function createViewer(stage, layout, callbacks) {
   resizeObserver.observe(stage);
   observer.observe(stage);
   resize();
+  // A cached model can finish before the first animation frame. Begin voice-
+  // requested camera moves at the overview, never at the WebGL origin.
+  const startingView = target();
+  camera.position.copy(startingView.pos);
+  camera.quaternion.copy(startingView.orientation);
+  camera.fov = startingView.fov;
 
   const clearGestures = bindGestures(stage, {
     orbit(dx, dy) {

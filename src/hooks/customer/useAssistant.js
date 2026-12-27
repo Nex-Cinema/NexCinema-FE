@@ -7,6 +7,7 @@ import { clearAssistantSession, loadAssistantSession, saveAssistantSession } fro
 import useVoiceSession from './useVoiceSession';
 import useCallBooking from './useCallBooking';
 import useCallSeats from './useCallSeats';
+import { previewConflict } from '../../services/voice/seatView';
 import { explicitHold, seatFacts } from '../../services/voice/seatSelection';
 import { sampleCinema } from '../../utils/hostedPreview';
 import { isCustomer } from '../../api/authApi';
@@ -54,9 +55,9 @@ const useAssistant = (request, history) => {
   const selectSeats = useCallback(async (action, labels, signal) => {
     if (!canEdit()) return { status: readBooking()?.phase === 'held' ? 'held' : 'busy' };
     const offer = usable.current && reviewOffer(latest.current, 'selected');
-    if (!offer || signal.aborted) return { status: 'missing' };
+    if (!offer || signal?.aborted) return { status: 'missing' };
     const active = await showSeats(offer);
-    if (signal.aborted || !active?.map || active !== read() || !canEdit()) return { status: 'unavailable' };
+    if (signal?.aborted || !active?.map || active !== read() || !canEdit()) return { status: 'unavailable' };
     return edit(action, labels);
   }, [canEdit, showSeats, read, edit, readBooking]);
 
@@ -76,6 +77,8 @@ const useAssistant = (request, history) => {
     if (!original) return { status: 'missing' };
     const draft = read();
     const matching = draft?.source.showtimeId === original.showtimeId;
+    const conflict = matching && previewConflict(draft);
+    if (conflict) return { status: 'preview_only', issue: conflict };
     if (matching && (!draft.map || draft.issue || draft.loading)) {
       if (!draft.visible && !draft.loading) showSeats(original);
       return { status: 'selection_changed', issue: draft.issue || 'Đang kiểm tra sơ đồ. Hãy xem lại lựa chọn.' };
@@ -205,6 +208,13 @@ const useAssistant = (request, history) => {
     const action = voiceControl(text, latest.current.offers, latest.current.selectedShowtimeId);
     if (!action) return false;
     if (action.type === 'stop' || action.type === 'mute') return action.type;
+    if (action.type === 'view') {
+      transcript('user', text);
+      selectSeats(action.action, action.labels).then(result => {
+        if (result.status === 'missing') transcript('assistant', 'Chọn suất chiếu trước khi xem phòng 3D nhé.', false);
+      });
+      return 'continue';
+    }
     if (action.type === 'prepare') {
       transcript('user', text);
       if (prepare(action.choice).status === 'missing') {
@@ -214,19 +224,21 @@ const useAssistant = (request, history) => {
     }
     if (action.type === 'review' && usable.current && canEdit()) {
       transcript('user', text);
-      showSeats(action.offer);
+      showSeats(action.offer).then(active => {
+        if (active?.view && active === read()) edit('show');
+      });
       return 'continue';
     }
     transcript('user', text);
     transcript('assistant', 'Chưa có suất này trên màn hình. Hãy tìm vé hoặc chọn một trong các suất đang hiện nhé.', false);
     return 'continue';
-  }, [transcript, prepare, showSeats, canEdit]);
+  }, [transcript, prepare, showSeats, canEdit, selectSeats, read, edit]);
   const voice = useVoiceSession(ask, transcript, handleCommand, request.listen, getContext, modes, getModes, prepare, selectSeats, beginTurn, readTopic);
   const inform = voice.inform;
   useLayoutEffect(() => {
     latestStatus.current = inform;
     const visible = booking ? booking.phase === 'review' && !booking.login && booking.offer === room?.offer : room?.visible;
-    painted.current = visible && !pending && room?.map && !room.issue && !room.offline && !room.error
+    painted.current = visible && !pending && room?.map && !room.issue && !room.offline && !room.error && !previewConflict(room)
       ? room.offer : null;
   }, [inform, booking, room, pending]);
 

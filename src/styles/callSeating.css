@@ -308,3 +308,164 @@
   .call-workspace .mini-call[data-typing] { padding-block: 0 6px; }
   .call-workspace .mini-call[data-typing] + .call-seating { overflow-y: auto; }
 }
+/* The seat preview shares the call surface. Microphone, captions and the
+   currently selected seats stay mounted while a different seat is previewed. */
+.room-heading .room-view-toggle {
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  white-space: nowrap;
+  width: auto;
+  padding-inline: 11px;
+  margin: 0 0 0 auto;
+  gap: 5px;
+  border: 1px solid var(--ticket-rule);
+  border-radius: 12px;
+  color: var(--client-text);
+  background: var(--client-surface-soft);
+  font-size: 13px;
+  font-weight: 650;
+}
+.room-heading .room-view-toggle:hover { color:var(--client-primary-hover); }
+.room-view-toggle:disabled { opacity:.55; }
+.call-seating[data-theatre] .room-floor {
+  flex: 1 0 auto;
+  padding-top: 8px;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+}
+.room-theatre { display: flex; flex: 1 0 auto; min-width: 0; min-height: clamp(250px, 40cqh, 445px); }
+.room-theatre .auditorium { border-radius: 15px; }
+.room-theatre .aud-dock { background: var(--screen-ink); }
+.call-seating[data-theatre] .room-scroll { padding: 12px 14px 0; }
+.call-seating[data-theatre] .room-heading { gap: 9px; padding: 0 3px; }
+.call-seating[data-theatre] .room-heading img,
+.call-seating[data-theatre] .room-heading .client-movie-image-fallback { width: 35px; height: 49px; }
+.call-seating[data-theatre] .room-heading h2 { font-size: 17px; }
+.call-seating[data-theatre] .room-heading p { font-size: 12px; }
+.call-seating[data-theatre] .room-heading p:last-child { display: none; }
+.call-seating[data-theatre] .room-times { margin-top: 6px; }
+.call-seating[data-theatre] .room-times button { padding: 4px; min-height: 40px; }
+.call-seating[data-theatre] .room-tools { margin: 0; padding-inline: 4px; gap: 6px; font-size: 12px; }
+.call-seating[data-theatre] .room-stub { padding: 10px 18px max(11px,env(safe-area-inset-bottom)); }
+.call-seating[data-theatre] .room-stub .client-primary-button { margin-top: 9px; min-height: 44px; }
+.call-seating[data-theatre] .room-stub p { font-size: 12px; margin-top: 6px; }
+.call-seating[data-theatre] .room-selection strong { font-size: 17px; }
+.room-view-compare { display: flex; align-items: stretch; justify-content: center; gap: 6px; }
+.room-view-compare button {
+  flex: 1 1 0;
+  min-height: 40px;
+  border: 1px solid var(--ticket-rule);
+  border-radius: 10px;
+  color: var(--client-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.room-view-compare strong { font-size: 14px; margin-right: 4px; }
+.room-view-compare button[aria-pressed=true] {
+  background: var(--ticket-tint);
+  color: var(--client-primary-hover);
+  border-color: var(--client-primary);
+}
+.room-theatre .auditorium button:focus-visible { outline: 2px solid var(--screen-paper); outline-offset: -3px; }
+@media (min-width:850px) and (min-height:580px) {
+  .nex-dialog.call-workspace:has(.room-theatre) { width: min(1180px,96vw); }
+  .call-workspace:has(.room-theatre) .mini-call, .call-workspace:has(.room-theatre) .call-finished { flex-basis: 32%; }
+  .call-workspace:has(.room-theatre) .mini-resume .nex-orbit { width: min(24vw, 31cqh, 240px); }
+  .call-seating[data-theatre] .room-scroll { padding-inline: 20px; padding-top: 16px; }
+  .call-seating[data-theatre] .room-stub { padding-inline: 24px; }
+  .call-seating[data-theatre] .room-heading h2 { font-size: 21px; }
+  .call-seating[data-theatre] .room-heading p { font-size: 14px; }
+  .call-seating[data-theatre] .room-selection strong { font-size: 19px; }
+}
+@media (max-width: 380px) {
+  .room-heading .room-view-toggle { padding-inline: 8px; font-size: 12px; }
+  .room-heading .room-view-toggle svg { display: none; }
+  .call-seating[data-theatre] .room-scroll { padding-inline: 9px; }
+  .room-theatre .aud-dock { gap: 5px; }
+  .room-view-compare button { font-size: 11px; }
+}
+@container call-booking (max-height: 690px) {
+  .call-seating[data-theatre] .room-stub p.room-warning { display:block; }
+  .call-seating[data-theatre] .room-stub { padding-block: 8px; }
+  .call-seating[data-theatre] .room-heading img,
+  .call-seating[data-theatre] .room-heading .client-movie-image-fallback { display: none; }
+}
+@media (orientation:landscape) and (max-height:550px) {
+  .call-seating[data-theatre] {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) clamp(190px,31%,260px);
+    grid-template-rows:auto auto minmax(0,1fr) auto;
+    padding:6px;
+    gap:2px 8px;
+  }
+  .call-seating[data-theatre] .room-scroll { display:contents; }
+  .call-seating[data-theatre] .room-floor { grid-column:1; grid-row:1 / -1; padding:0; gap:4px; }
+  .call-seating[data-theatre] .room-theatre { min-height:0; flex:1; }
+  .call-seating[data-theatre] .room-heading { grid-column:2; grid-row:1; gap:6px; }
+  .call-seating[data-theatre] .room-heading h2 { font-size:14px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+  .call-seating[data-theatre] .room-heading p { font-size:11px; }
+  .call-seating[data-theatre] .room-view-toggle { padding-inline:7px; }
+  .call-seating[data-theatre] .room-view-toggle svg { display:none; }
+  .call-seating[data-theatre] .room-times { display:flex; min-width:0; margin:0; grid-column:2; grid-row:2; }
+  .call-seating[data-theatre] .room-times button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 78px;
+    line-height: 1.2;
+    overflow: hidden;
+  }
+  .call-seating[data-theatre] .room-times button strong { font-size: 13px; margin: 0; }
+  .call-seating[data-theatre] .room-times button span { font-size: 11px; }
+  .call-seating[data-theatre] .room-times small { max-width: 100%; text-overflow: ellipsis; overflow: hidden; }
+  .call-seating[data-theatre] .room-tools { grid-column:2; grid-row:3; align-self:center; min-height:0; }
+  .call-seating[data-theatre] .room-stub {
+    grid-column:2; grid-row:4; display:block; border:0; padding:8px; overflow:auto; max-height:43cqh;
+  }
+  .call-seating[data-theatre] .room-selection { flex-direction:row; flex-wrap:wrap; gap:6px; }
+  .call-seating[data-theatre] .room-selection small { font-size:10px; }
+  .call-seating[data-theatre] .room-selection strong { font-size:14px; }
+  .call-seating[data-theatre] .room-selection svg { display:none; }
+}
+/* Keep captions at a fixed height so the projected screen never jumps mid-sentence. */
+@media (max-width:849px) and (min-height:720px) {
+  .call-workspace:has(.room-theatre) .mini-call:not([data-typing]) {
+    flex-wrap: wrap;
+    min-height: 111px;
+    gap: 2px 5px;
+    padding-bottom: 8px;
+  }
+  .call-workspace:has(.room-theatre) .mini-call:not([data-typing]) .companion-caption {
+    order: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    flex: 0 0 100%;
+    text-align: center;
+    height: 2.8em;
+    line-height: 1.4;
+    font-size: 13px;
+    color: var(--screen-dim);
+    padding-inline: 6px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+}
+@media (orientation:portrait) and (max-height:690px) {
+  .call-seating[data-theatre] .room-times { display:none; }
+  .call-seating[data-theatre] .room-heading { gap:7px; }
+  .call-seating[data-theatre] .room-heading h2 {
+    font-size:15px;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .call-seating[data-theatre] .room-tools { min-height:34px; }
+  .call-seating[data-theatre] .room-tools button { min-height:34px; }
+  .call-seating[data-theatre] .room-theatre { min-height:230px; }
+}

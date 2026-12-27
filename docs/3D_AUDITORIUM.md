@@ -42,3 +42,20 @@ blender --background --factory-startup --python tools/blender/auditorium.py
 - [seats.movie](https://seats.movie/guides/3d-seat-view) minh họa cách so sánh tầm nhìn trên một sơ đồ ghế.
 - [Codrops CinemaSeatPreview](https://github.com/codrops/CinemaSeatPreview) minh họa chuyển động từ toàn cảnh xuống ghế.
 - [Three.js InstancedMesh](https://threejs.org/docs/pages/InstancedMesh.html) giải thích cách dùng chung hình học giữa nhiều đối tượng.
+## Xem trong khi gọi Nex AI
+
+Khi đã chọn suất, bấm **Xem 3D** hoặc nói “Cho mình xem từ D3”. Tính năng dùng cùng một kết nối WebRTC với cuộc gọi. Trên điện thoại, có thể đổi góc bằng danh sách dưới màn chiếu, quay về 2D hoặc tắt mic mà vẫn ở trong cuộc gọi.
+
+Công cụ `select_seats` có thêm 11 thao tác đọc và điều khiển góc nhìn.
+
+| Thao tác | Kết quả |
+|---|---|
+| `preview` | Danh sách trống mở vị trí đang xem hoặc ghế đã chọn. Một nhãn mở vị trí cụ thể. Hai nhãn cho phép so sánh. |
+| `view_left`, `view_right`, `view_forward`, `view_back` | Di chuyển camera sang vị trí bên cạnh hoặc hàng trước/sau. Hai nửa ghế đôi có chung giá và mã ghế. |
+| `overview`, `top` | Nhìn toàn phòng hoặc từ trên cao. |
+| `lights_on`, `lights_off` | Bật đèn hoặc giảm ánh sáng. |
+| `audience_on`, `audience_off` | Hiện hoặc ẩn khán giả mô phỏng phía trước. |
+
+Các thao tác trên chỉ dùng dữ liệu sơ đồ hiện tại. `preview.seat` là vị trí mắt, `preview.unit` là nhãn đơn vị bán, `selected` là các ghế đã chọn. Nếu vị trí đang xem chưa được chọn, ứng dụng trả `preview_only` và chặn chốt nhầm nhóm cũ. Chạm **Về ghế đã chọn** để xem lại hoặc chọn ghế mong muốn. Giá và tình trạng do backend cung cấp. Góc mở và độ lệch chỉ là số ước tính.
+
+Dùng `TEST_3D=1` khi chạy `tests/browser/call-workspace.cjs` để kiểm tra mô phỏng WebRTC. Bài thử này dùng rạp mẫu 5×6, hai suất Inception trở lên và các ghế đôi hàng E. Cần triển khai frontend tương thích trước backend để phiên gọi mới hiểu toàn bộ thao tác.

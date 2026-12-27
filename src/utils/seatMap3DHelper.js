@@ -271,3 +271,9 @@ export const getCameraPresetPosition = ({ target, defaultDistance }, preset = 'c
     z: target.z + defaultDistance * Math.cos(yaw) * Math.cos(elevation),
   };
 };
+// A double seat has a single booking ID and two physical eye positions.
+export const seatViewPositions = layout => layout.seats.flatMap(s => s.span === 2
+  ? [-1, 1].map(side => ({ id: s.id, side, label: `${s.rowName}${s.colIndex + (side < 0 ? 1 : 2)}` }))
+  : [{ id: s.id, side: 0, label: s.label }]);
+
+export const defaultSeatView = { preset: 'center', label: null, dim: false, audience: true };

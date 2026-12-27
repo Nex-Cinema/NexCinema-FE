@@ -24,7 +24,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { buildSeatMap3DLayout, getSeatPovCamera } from '../../utils/seatMap3DHelper';
+import { buildSeatMap3DLayout, getSeatPovCamera, defaultSeatView, seatViewPositions } from '../../utils/seatMap3DHelper';
 import { adjacentSeat } from '../../utils/seatNavigation';
 import { formatVND } from '../../utils/formatHelper';
 import { createViewer } from './theatre/viewer';
@@ -129,34 +129,31 @@ function Markers({ layout, selected, current, choose, focus }) {
   );
 }
 
-function Auditorium({ layout, selectedSeats, moviePoster, whiteScreen, onSeatClick, onWebGLUnavailable }) {
+function Auditorium({
+  layout, selectedSeats, moviePoster, whiteScreen, onSeatClick, onWebGLUnavailable,
+  cameraView, onViewChange, embedded = false,
+}) {
   const stage = useRef(null);
   const wrapper = useRef(null);
   const viewer = useRef(null);
   const initial = useRef(layout);
   const { expanded, full, toggle } = useExpanded(wrapper);
   const [ready, setReady] = useState(false);
-  const [preset, setPreset] = useState('center');
+  // In a call, manual movement and voice commands share one camera state.
+  const [localView, setLocalView] = useState(defaultSeatView);
+  const view = cameraView ?? localView;
+  const { preset, dim, audience } = view;
+  const changeView = patch => (onViewChange ?? setLocalView)({ ...view, ...patch });
   const [labels, setLabels] = useState(true);
-  const [dim, setDim] = useState(false);
-  const [audience, setAudience] = useState(true);
   const [hovered, hover] = useState(null);
   const [focused, setFocused] = useState(null);
   const focusId = focused?.id;
   const focus = (id, side = -1) => setFocused({ id, side });
-  const [povIndex, setPov] = useState(null);
   const selected = useMemo(() => new Set(selectedSeats.map(s => s.MaGheSuatChieu)), [selectedSeats]);
   const byId = useMemo(() => new Map(layout.seats.map(item => [item.id, item])), [layout]);
-  const positions = useMemo(
-    () =>
-      layout.seats.flatMap(s =>
-        s.span === 2
-          ? [-1, 1].map(side => ({ id: s.id, side, label: `${s.rowName}${s.colIndex + (side < 0 ? 1 : 2)}` }))
-          : [{ id: s.id, side: 0, label: s.label }],
-      ),
-    [layout],
-  );
-  const eye = povIndex === null ? null : positions[povIndex];
+  const positions = useMemo(() => seatViewPositions(layout), [layout]);
+  const povIndex = positions.findIndex(p => p.label === view.label);
+  const eye = positions[povIndex] ?? null;
   const recommended = useMemo(() => {
     const score = s => Math.abs(s.position.x) + Math.abs(s.rowIndex - (layout.totalRows - 1) * 0.55);
     return (
@@ -180,8 +177,7 @@ function Auditorium({ layout, selectedSeats, moviePoster, whiteScreen, onSeatCli
     if (!next) return;
     hover(null);
     focus(next.id, next.side);
-    setPov(index);
-    viewer.current?.viewFrom(next);
+    changeView({ label: next.label });
   };
   const positionIndex = (item, side = -1) =>
     positions.findIndex(s => s.id === item.id && (!s.side || s.side === side));
@@ -189,6 +185,7 @@ function Auditorium({ layout, selectedSeats, moviePoster, whiteScreen, onSeatCli
   const activeIndex = positionIndex(active, focused?.side || -1);
   const tap = useEffectEvent(choose);
   const peek = useEffectEvent((id, side) => sitAt(byId.get(id), side));
+  const freeOrbit = useEffectEvent(() => changeView({ preset: '' }));
   const unavailable = useEffectEvent(() => onWebGLUnavailable?.());
   useEffect(() => {
     let instance;
@@ -196,7 +193,7 @@ function Auditorium({ layout, selectedSeats, moviePoster, whiteScreen, onSeatCli
       instance = createViewer(stage.current, initial.current, {
         ready: () => setReady(true),
         fallback: () => unavailable(),
-        freeOrbit: () => setPreset(''),
+        freeOrbit: () => freeOrbit(),
         hover,
         tap: (id, side) => tap(id, side),
         peek: (id, side) => peek(id, side),
@@ -221,11 +218,22 @@ function Auditorium({ layout, selectedSeats, moviePoster, whiteScreen, onSeatCli
     viewer.current?.setDim(dim);
   }, [dim]);
 
+  const applied = useRef('center');
+  const pose = eye ? 'seat-' + eye.label : preset;
+  const applyView = useEffectEvent(() => {
+    if (eye) viewer.current?.viewFrom(eye);
+    else if (preset) viewer.current?.changePreset(preset);
+  });
+  useEffect(() => {
+    if (!ready || applied.current === pose) return;
+    applied.current = pose;
+    applyView();
+  }, [ready, pose]);
   const overview = next => {
-    setPov(null);
-    setPreset(next);
+    if (eye) focus(eye.id, eye.side);
+    if (!eye && preset === next) viewer.current?.changePreset(next);
+    changeView({ label: null, preset: next, compare: [] });
     hover(null);
-    viewer.current?.changePreset(next);
   };
   const escape = useEffectEvent(() => {
     if (eye) overview(preset || 'center');
@@ -241,6 +249,12 @@ function Auditorium({ layout, selectedSeats, moviePoster, whiteScreen, onSeatCli
 
   const step = delta => sit((povIndex + delta + positions.length) % positions.length);
   const navigate = event => {
+    if (embedded && eye && event.key === 'Escape' && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      overview(preset || 'center');
+      return;
+    }
     if (event.target.closest('select,button:not(.aud-marker)')) return;
     const { key } = event;
     if (eye && ['ArrowLeft', 'ArrowRight'].includes(key)) {
@@ -344,7 +358,7 @@ function Auditorium({ layout, selectedSeats, moviePoster, whiteScreen, onSeatCli
                 icon={UsersRound}
                 label="Mô phỏng khán giả"
                 active={audience}
-                onClick={() => setAudience(!audience)}
+                onClick={() => changeView({ audience: !audience })}
               />
             )}
             {!eye && (
@@ -354,13 +368,13 @@ function Auditorium({ layout, selectedSeats, moviePoster, whiteScreen, onSeatCli
               icon={dim ? LightbulbOff : Lightbulb}
               label={dim ? 'Bật đèn rạp' : 'Giảm ánh sáng'}
               active={dim}
-              onClick={() => setDim(!dim)}
+              onClick={() => changeView({ dim: !dim })}
             />
-            <Control
+            {!embedded && <Control
               icon={expanded ? Minimize2 : Maximize2}
               label={expanded ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
               onClick={toggle}
-            />
+            />}
           </div>
         </div>
         {!eye && (
@@ -416,7 +430,7 @@ function Auditorium({ layout, selectedSeats, moviePoster, whiteScreen, onSeatCli
               onClick={() => choose(active.id, eye.side)}
             >
               {picked ? <Check size={16} /> : null}
-              {statusText[active.state] || `${picked ? 'Bỏ' : 'Chọn'} ${active.label}`}
+              {statusText[active.state] || `${picked ? 'Bỏ' : embedded && selected.size ? 'Thêm' : 'Chọn'} ${active.label}`}
             </button>
           </>
         ) : (

@@ -43,3 +43,13 @@ test('negations, compound requests and payment commands cannot open checkout', (
     assert.equal(voiceControl(text, choices), null);
   }
 });
+test('local preview commands are anchored, read-only and distinguish the 3D view from purchases', () => {
+  assert.deepEqual(voiceControl('Cho mình xem thử từ ghế D 3 nhé.',choices),{ type:'view',action:'preview',labels:['D3'] });
+  assert.deepEqual(voiceControl('So sánh góc nhìn A3 và D3',choices),{ type:'view',action:'preview',labels:['A3','D3'] });
+  assert.equal(voiceControl('Xem sang phải.',choices).action,'view_right');
+  assert.equal(voiceControl('Tắt đèn',choices).action,'lights_off');
+  assert.equal(voiceControl('Về 2D',choices).action,'show');
+  for(const text of ['Đừng xem từ D3', 'Đặt D4 đi', 'Chọn ghế này', 'Cho xem từ D3 rồi đặt đi', 'Xem từ ghế D3 hay D4']) {
+    assert.equal(voiceControl(text,choices),null,text);
+  }
+});
