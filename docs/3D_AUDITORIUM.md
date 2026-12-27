@@ -22,6 +22,7 @@ Dùng Tab để vào bản đồ, phím mũi tên để di chuyển, phím cách
 | Nguồn | Hành vi |
 |---|---|
 | `Phim.Trailer3D` | URL trực tiếp tới MP4 hoặc WebM. Video chạy trên màn chiếu cong. |
+| `/trailers/nex-orbit.mp4` | URL dành riêng cho phim mẫu **Quỹ đạo**, được frontend phục vụ từ thư mục `public`. Mỗi phim vẫn giữ đường dẫn YouTube riêng trong `Trailer`. |
 | Chỉ có `Phim.Trailer` là URL YouTube | Màn chiếu phát **Phim mẫu**. Trên trang đặt vé, bấm **YouTube** để tạm dừng phim mẫu và mở trình phát chính thức của phim. |
 | Không có video | Phim mẫu **Quỹ đạo** dài 12 giây, không âm thanh, phát lặp. Đây là hoạt cảnh tự dựng dành cho bản xem thử. |
 | Mạng lỗi, sai định dạng, thiếu CORS | Giữ hình tĩnh hoặc khung hình cuối, hiện nút **Thử lại**. Việc chọn ghế không bị chặn. |

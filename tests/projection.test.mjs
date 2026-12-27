@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { projectionFor, projectionSource } from '../src/utils/projection.js';
+import { projectionFor, projectionSource, sampleProjection } from '../src/utils/projection.js';
 import { videoProjection } from '../src/components/Seats/theatre/videoProjection.js';
 
 test('only public HTTPS media or local trailer files reach the projector', () => {
@@ -177,8 +177,14 @@ test('the fallback clock advances only while playing and restores the active ren
   p.driver.dispose();
 });
 
+test('the reserved seed URL uses the labeled demo and keeps its own YouTube trailer', () => {
+  const trailer = 'https://youtu.be/SEUXfv87Wpk';
+  assert.equal(sampleProjection, '/trailers/nex-orbit.mp4');
+  assert.deepEqual(projectionFor({ Trailer3D: sampleProjection, Trailer: trailer }), { source: '', trailer });
+});
+
 test('the silent local demo is a fast-start MP4', async () => {
-  const file = await readFile(new URL('../src/assets/theatre/orbit.mp4', import.meta.url));
+  const file = await readFile(new URL('../public' + sampleProjection, import.meta.url));
   assert.equal(file.toString('ascii', 4, 8), 'ftyp');
   assert.ok(file.indexOf('moov') > 0 && file.indexOf('moov') < file.indexOf('mdat'));
   assert.equal(file.indexOf('soun'), -1);

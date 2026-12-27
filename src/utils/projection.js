@@ -1,5 +1,5 @@
-// Ticket maps carry sources for this screening. A film object from the catalogue
-// can fill in fields omitted by an older server, but never override another film.
+export const sampleProjection = '/trailers/nex-orbit.mp4';
+
 export function projectionSource(value) {
   if (typeof value !== 'string') return '';
   const raw = value.trim();
@@ -15,10 +15,13 @@ export function projectionSource(value) {
   }
 }
 
+// The seat map is authoritative. Keep the demo distinct from an official trailer
+// even when the seed explicitly provides the public URL for the sample.
 export function projectionFor(film, catalogue) {
   const sameFilm = film?.MaPhim && film.MaPhim === (catalogue?.MaPhim || catalogue?._id);
   const fallback = sameFilm ? catalogue : null;
   const trailer = film?.Trailer ?? fallback?.Trailer ?? fallback?.videoUrl;
   const source = film?.Trailer3D === undefined ? fallback?.Trailer3D : film.Trailer3D;
-  return { source: projectionSource(source) || projectionSource(trailer), trailer };
+  const url = projectionSource(source) || projectionSource(trailer);
+  return { source: url === sampleProjection ? '' : url, trailer };
 }

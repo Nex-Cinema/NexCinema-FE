@@ -10,9 +10,10 @@ import {
   VolumeX,
 } from 'lucide-react';
 import TrailerModal from '../Client/TrailerModal';
-import sampleUrl from '../../assets/theatre/orbit.mp4?url';
+import { sampleProjection } from '../../utils/projection';
 import { getYoutubeEmbedUrl } from '../../utils/video';
 
+const sampleUrl = import.meta.env.NEX_INLINE_PROJECTION || sampleProjection;
 const clock = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
