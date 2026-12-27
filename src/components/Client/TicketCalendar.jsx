@@ -1,4 +1,5 @@
 import { CalendarArrowDown, CalendarPlus, Mail } from 'lucide-react';
+import { hasReceipt } from '../../utils/receipt';
 import { calendarInvitation, ticketCalendar } from '../../utils/ticketCalendar';
 
 const hints = {
@@ -7,9 +8,21 @@ const hints = {
   KHONG_GUI: 'Chưa gửi được thư mời qua email. Bạn có thể tải tệp lịch (.ics) ở đây.',
 };
 
+const receiptHints = {
+  CHO_GUI: 'NexCinema đang gửi vé QR và biên nhận PDF qua email.',
+  DA_GUI: 'Vé QR và biên nhận PDF đã được gửi qua email.',
+  KHONG_GUI: 'Chưa gửi được email vé. Bạn có thể tải biên nhận PDF tại đây.',
+};
+
 export const CalendarInvitationHint = ({ booking }) => {
-  const message = hints[calendarInvitation(booking)?.TrangThai];
-  if (!message || booking.DaCheckIn || !ticketCalendar(booking)) return null;
+  if (booking?.DaCheckIn || !ticketCalendar(booking)) return null;
+  const calendar = calendarInvitation(booking)?.TrangThai;
+  const receipt = hasReceipt(booking) && receiptHints[booking.TrangThaiGuiBienNhan];
+  const invitation = receipt && ['CHO_GUI', 'DA_GUI'].includes(calendar)
+    ? 'Chọn “Có” (Yes) trong thư mời riêng để lưu suất chiếu vào Google Calendar.'
+    : hints[calendar];
+  const message = [receipt, invitation].filter(Boolean).join(' ');
+  if (!message) return null;
   return (
     <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-[var(--client-muted)]">
       <Mail size={16} aria-hidden="true" className="mt-1 shrink-0" />
@@ -19,7 +32,7 @@ export const CalendarInvitationHint = ({ booking }) => {
 };
 
 const TicketCalendar = ({ booking, className = '' }) => {
-  if (!ticketCalendar(booking)) return null;
+  if (booking?.DaCheckIn || !ticketCalendar(booking)) return null;
   const download = () => {
     const content = ticketCalendar(booking);
     if (!content) return;

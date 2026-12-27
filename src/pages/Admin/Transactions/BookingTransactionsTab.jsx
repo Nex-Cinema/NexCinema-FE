@@ -1,4 +1,5 @@
 import { CreditCard, DollarSign, Landmark, RefreshCw, RotateCcw, XCircle } from 'lucide-react';
+import CounterReceipt from '../../../components/Admin/CounterReceipt';
 import AdminTable from '../../../components/Admin/Common/AdminTable';
 import StatusBadge from '../../../components/Admin/Common/StatusBadge';
 import AdminToolbar from '../../../components/Admin/Common/AdminToolbar';
@@ -119,12 +120,15 @@ export default function BookingTransactionsTab() {
         const isReconciling = reconcilingId === t.MaGiaoDich;
         const isBusy = Boolean(reconcilingId) || isCanceling;
 
-        if (!showReconcile && !showRefund && !showCancelPending) {
+        const reprint = t.KenhDat === 'TAI_QUAY' && t.TrangThaiPhieuDat === 'DA_THANH_TOAN' &&
+          t.RawTrangThai === 'THANH_CONG' && t.KhaDung && Boolean(t.MaPhieuDatVe);
+        if (!showReconcile && !showRefund && !showCancelPending && !reprint) {
           return <span className="text-xs text-slate-600 font-semibold px-2 py-1 select-none">--</span>;
         }
 
         return (
           <div className="flex justify-end gap-1.5 flex-wrap">
+            {reprint && <CounterReceipt key={t.MaPhieuDatVe} bookingId={t.MaPhieuDatVe} reprint disabled={isBusy} />}
             {showReconcile && (
               <button
                 type="button"

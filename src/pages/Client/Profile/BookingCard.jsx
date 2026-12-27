@@ -1,6 +1,7 @@
 import PendingPaymentActions from './PendingPaymentActions';
 import { BadgeCheck, MessageSquare, QrCode, ReceiptText } from 'lucide-react';
 import MovieImage from '../../../components/Client/MovieImage';
+import DownloadReceipt from '../../../components/Client/DownloadReceipt';
 import TicketCalendar from '../../../components/Client/TicketCalendar';
 import { formatVND } from '../../../utils/formatHelper';
 import { ticketActions } from '../../../utils/ticketActions';
@@ -39,6 +40,7 @@ const BookingCard = ({
           {upcoming && paid ? <QrCode size={17} /> : <ReceiptText size={17} />}Xem chi tiết
         </button>
         <PendingPaymentActions booking={booking} now={now} start={showtimeStart} refund={refund} {...pendingActions} />
+        <DownloadReceipt booking={booking} />
         {upcoming && paid && <TicketCalendar booking={booking} />}
         {!hostedPreview && cancel && <button type="button" className="wallet-danger" onClick={() => onCancelBooking(id)}>Hủy vé &amp; hoàn tiền</button>}
         {!hostedPreview && resubmit && <button type="button" onClick={() => onRefundRequest(id)}>Gửi lại yêu cầu hoàn tiền</button>}

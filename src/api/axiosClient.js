@@ -66,6 +66,9 @@ const isAuthBypassRequest = (config) => {
 
 axiosClient.interceptors.response.use(
   (response) => {
+    if (response.config?.responseType === "blob" && response.data instanceof Blob) {
+      return response.data;
+    }
     const { success, data, message, pagination } = response.data;
     if (success) {
       if (pagination) {

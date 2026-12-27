@@ -45,6 +45,7 @@ Cinema Booking System / UIT Cinema là phần giao diện người dùng của �
 - Xác nhận vé sau khi đặt.
 - Hiển thị một QR do backend cấp cho mỗi phiếu đặt vé.
 - Xem lịch sử đặt vé và chi tiết đặt vé.
+- Tải biên nhận PDF cho vé thanh toán online. Vé QR và PDF được gửi qua một email riêng với thư mời lịch.
 - Hủy đặt vé.
 - Gửi yêu cầu hoàn tiền và theo dõi trạng thái hoàn tiền.
 - Cập nhật hồ sơ cá nhân.
@@ -54,6 +55,7 @@ Cinema Booking System / UIT Cinema là phần giao diện người dùng của �
 
 - Quản lý phim, suất chiếu, phòng, sơ đồ ghế và bảng giá.
 - Quản lý khách hàng, giao dịch và cổng thanh toán.
+- In biên nhận khổ 80 mm hoặc tải PDF ngay tại quầy sau khi thu tiền, in lại từ trang Giao dịch.
 - Xem thống kê vận hành.
 - Soát một phiếu đặt vé bằng camera, ảnh QR hoặc mã được dán tại `/admin/check-in`.
 

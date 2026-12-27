@@ -121,7 +121,7 @@
 .admin-nav-group:first-child { margin-top: 0; }
 .admin-nav-group > p {
   margin: 0 8px 6px;
-  color: #8a8a8a;
+  color: var(--admin-text-secondary);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: .09em;

@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, CheckCircle, Copy, Info, RefreshCw } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { getBookingDetail } from '../../api/bookingHistoryApi';
-import SaveTicket from '../../components/Client/SaveTicket';
-import TicketCalendar, { CalendarInvitationHint } from '../../components/Client/TicketCalendar';
+import TicketFiles from '../../components/Client/TicketFiles';
+import { CalendarInvitationHint } from '../../components/Client/TicketCalendar';
 import ReviewTicket from '../../components/payment/ReviewTicket';
 import { formatVND } from '../../utils/formatHelper';
 import { formatShowtimeTime } from '../../utils/showtimeHelper';
@@ -88,9 +88,8 @@ const TicketConfirmation = ({
           <p role="status" className="text-xs leading-relaxed text-neutral-600 empty:hidden">{notice}</p>
         </section>
       </div>
-      <div className="mt-5 flex flex-wrap items-start gap-2 max-sm:[&>*]:w-full">
-        <SaveTicket booking={booking} />
-        <TicketCalendar booking={booking} className="client-secondary-button" />
+      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-start">
+        <TicketFiles booking={booking} />
         <button type="button" onClick={() => navigate('/profile', { state: { activeTab: 'upcoming' } })}
           className="client-primary-button sm:ml-auto">Xem vé của tôi <ArrowRight size={17} /></button>
       </div>

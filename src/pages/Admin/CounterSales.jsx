@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, Banknote, Clock3, QrCode, RefreshCw, TicketCheck, UserRound } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import AdminLayout from '../../components/Admin/Layout/AdminLayout';
+import CounterReceipt from '../../components/Admin/CounterReceipt';
 import AdminButton from '../../components/Admin/Common/AdminButton';
 import AdminPageHeader from '../../components/Admin/Common/AdminPageHeader';
 import { AdminErrorState, AdminLoadingSkeleton } from '../../components/Admin/Common/AdminState';
@@ -75,6 +76,7 @@ const CounterSales = () => {
   const seatsRef = useRef([]);
   const selectedSeatIdsRef = useRef([]);
   const resultRef = useRef(null);
+  const issuedTicket = useRef(null);
   const isSubmittingRef = useRef(false);
   const isRecreatingRef = useRef(false);
 
@@ -93,6 +95,13 @@ const CounterSales = () => {
   useEffect(() => {
     resultRef.current = result;
   }, [result]);
+
+  useEffect(() => {
+    if (result?.TrangThai === 'DA_THANH_TOAN') {
+      issuedTicket.current?.focus({ preventScroll: true });
+      issuedTicket.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [result?.MaPhieuDat, result?.TrangThai]);
 
   const loadSeats = useCallback(async (showtimeId) => {
     if (!showtimeId) return;
@@ -419,7 +428,7 @@ const CounterSales = () => {
           <SeatLegend className="mb-4 border-y border-neutral-100 py-3" items={counterSeatLegend} />
           {seatLoading ? <AdminLoadingSkeleton rows={4} /> : seats.length === 0 ? <p className="py-14 text-center text-sm text-neutral-500">Suất chiếu chưa có ghế khả dụng.</p> : (
             <div className="overflow-auto rounded-2xl bg-neutral-50 p-5">
-              <div className="mx-auto mb-8 max-w-lg border-b-2 border-neutral-300 pb-2 text-center text-[10px] font-bold uppercase tracking-widest text-neutral-400">Màn hình</div>
+              <div className="mx-auto mb-8 max-w-lg border-b-2 border-neutral-300 pb-2 text-center text-[10px] font-bold uppercase tracking-widest text-(--admin-text-secondary)">Màn hình</div>
               <div className="mx-auto flex max-w-3xl flex-wrap justify-center gap-3">
                 {seats.map((seat) => {
                   const seatState = getSeatState(seat);
@@ -458,7 +467,7 @@ const CounterSales = () => {
                 return (
                 <button key={id} type="button" disabled={!available} onClick={() => setPaymentMethod(id)} className={`flex w-full items-center gap-3 rounded-xl p-3 text-left ring-1 transition disabled:cursor-not-allowed disabled:opacity-45 ${paymentMethod === id ? 'bg-red-50 ring-red-200' : 'bg-neutral-50 ring-neutral-200 hover:bg-white'}`}>
                   <span className="grid size-10 place-items-center rounded-xl bg-white text-(--admin-brand) ring-1 ring-neutral-100"><Icon size={18} /></span>
-                  <span><strong className="block text-sm text-neutral-950">{label}</strong><small className="text-[11px] text-neutral-500">{available ? description : 'PayOS chưa được cấu hình'}</small></span>
+                  <span><strong className="block text-sm text-neutral-950">{label}</strong><small className="text-[11px] text-(--admin-text-secondary)">{available ? description : 'PayOS chưa được cấu hình'}</small></span>
                 </button>
                 );
               })}
@@ -472,7 +481,8 @@ const CounterSales = () => {
           </section>
 
           {result && (
-            <section className="rounded-2xl bg-white p-5 text-center shadow-sm ring-1 ring-black/5">
+            <section ref={issuedTicket} tabIndex={-1} aria-label="Kết quả bán vé"
+              className="scroll-m-4 rounded-2xl bg-white p-5 text-center shadow-sm ring-1 ring-black/5">
               {result.TrangThai === 'CHO_THANH_TOAN' ? (
                 <>
                   <Clock3 className="mx-auto text-amber-500" size={24} />
@@ -554,7 +564,18 @@ const CounterSales = () => {
                   </div>
                 </div>
               ) : result.TrangThai === 'DA_THANH_TOAN' ? (
-                <><TicketCheck className="mx-auto text-emerald-600" size={26} /><h2 className="mt-2 font-bold text-neutral-950">Vé đã được phát hành</h2><p className="mt-1 text-xs text-neutral-500">Một mã QR dùng cho toàn bộ ghế trong phiếu.</p><div className="mx-auto mt-4 w-fit rounded-xl bg-white p-3 ring-1 ring-neutral-200"><QRCodeSVG value={result.QRPayload} size={210} /></div><code className="mt-3 block break-all text-xs text-neutral-500">{result.MaPhieuDat}</code></>
+                <>
+                  <TicketCheck className="mx-auto text-emerald-600" size={26} />
+                  <h2 className="mt-2 font-bold text-neutral-950">Vé đã được phát hành</h2>
+                  <p className="mt-1 text-xs text-neutral-600">Một mã QR dùng cho toàn bộ ghế trong phiếu.</p>
+                  <div className="mx-auto mt-4 w-fit max-w-full rounded-xl bg-white p-3 ring-1 ring-neutral-200">
+                    <QRCodeSVG value={result.QRPayload} size={210} className="h-auto max-w-full" title="Mã QR vào rạp" />
+                  </div>
+                  <code className="mt-3 block break-all text-xs text-neutral-600">{result.MaPhieuDat}</code>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <CounterReceipt key={result.MaPhieuDat} bookingId={result.MaPhieuDat} />
+                  </div>
+                </>
               ) : <p className="text-sm font-semibold text-red-600">Giao dịch đã kết thúc nhưng chưa phát hành vé.</p>}
             </section>
           )}

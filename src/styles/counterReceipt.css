@@ -1,0 +1,41 @@
+.counter-receipt-paper { display: none; }
+
+/* Keep browser print settings in control of roll length and paper size. */
+@media print {
+  body:has(> .counter-receipt-paper) {
+    background: white;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  body:has(> .counter-receipt-paper) > :not(.counter-receipt-paper) { display: none !important; }
+  .counter-receipt-paper {
+    display: block;
+    width: min(100%, 72mm);
+    margin-inline: auto;
+    color: black;
+    font: 10pt/1.45 'Be Vietnam Pro', Arial, sans-serif;
+    overflow-wrap: anywhere;
+  }
+  .counter-receipt-paper header,
+  .counter-receipt-paper footer { text-align: center; padding-block: 3mm; break-inside: avoid; }
+  .counter-receipt-paper header strong { font-size: 16pt; }
+  .counter-receipt-paper section,
+  .counter-receipt-paper footer { margin-top: 2mm; border-top: 1px dashed; padding-top: 3mm; }
+  .counter-receipt-paper h2 { font-size: 13pt; line-height: 1.25; font-weight: 700; margin-bottom: 2mm; }
+  .counter-receipt-paper table { width: 100%; margin-block: 3mm; font-size: 9pt; }
+  .counter-receipt-paper tr { break-inside: avoid; }
+  .counter-receipt-paper :is(th, td) { text-align: left; padding: 1mm 0; }
+  .counter-receipt-paper :is(th, td):last-child { text-align: right; white-space: nowrap; }
+  .counter-receipt-paper thead { border-bottom: 1px solid; }
+  .counter-receipt-paper tfoot {
+    display: table-row-group;
+    border-top: 1px solid;
+    font-size: 10pt;
+    font-weight: 700;
+  }
+  .counter-receipt-ref,
+  .counter-receipt-paper footer p { font-size: 8pt; margin-top: 1.5mm; }
+  .counter-receipt-paper svg { width: 36mm; height: 36mm; margin-inline: auto; }
+}

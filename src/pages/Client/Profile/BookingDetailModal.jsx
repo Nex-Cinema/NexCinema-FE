@@ -2,8 +2,8 @@ import PendingPaymentActions from './PendingPaymentActions';
 import { Check, Copy, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import BaseModal from '../../../components/common/BaseModal';
-import SaveTicket from '../../../components/Client/SaveTicket';
-import TicketCalendar, { CalendarInvitationHint } from '../../../components/Client/TicketCalendar';
+import TicketFiles from '../../../components/Client/TicketFiles';
+import { CalendarInvitationHint } from '../../../components/Client/TicketCalendar';
 import { formatVND, formatDateTime } from '../../../utils/formatHelper';
 import { ticketActions } from '../../../utils/ticketActions';
 import { formatCinemaDateTime } from '../../../utils/cinemaCalendar';
@@ -20,8 +20,8 @@ const BookingDetailModal = ({
   const show = tickets[0]?.SuatChieu;
   const { start, deadline, refund, cancel, resubmit } = ticketActions(booking, refundRequests, now);
   const paid = booking?.TrangThai === 'DA_THANH_TOAN';
-  const qr = paid && booking.QRPayload;
   const used = booking?.DaCheckIn;
+  const qr = paid && !used && booking.QRPayload;
   const demo = booking?.GiaLap;
   const guests = tickets.reduce((sum, ticket) => sum + Number(ticket.Ghe?.SucChua || 1), 0);
 
@@ -76,10 +76,7 @@ const BookingDetailModal = ({
                 <p className="flex justify-between gap-3 py-4 text-sm font-bold">
                   {demo ? 'Giá vé mô phỏng' : 'Tổng tiền'}<strong className="text-red-700">{formatVND(booking.TongTien)}</strong>
                 </p>
-                {paid && <div className="flex flex-wrap gap-2">
-                  <SaveTicket booking={booking} className="w-full sm:w-auto" />
-                  <TicketCalendar booking={booking} className="client-secondary-button w-full sm:w-auto" />
-                </div>}
+                {paid && <TicketFiles booking={booking} />}
                 <CalendarInvitationHint booking={booking} />
                 {!paid && <div className="wallet-actions">
                   <PendingPaymentActions booking={booking} now={now} start={start} refund={refund} {...pendingActions} />

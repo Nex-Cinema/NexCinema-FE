@@ -64,6 +64,7 @@ export const mapBookingsToTransactions = (items) => {
         txList.push({
           MaGiaoDich: gd.MaGiaoDich,
           MaPhieuDatVe: p.MaPhieuDat,
+          KenhDat: p.KenhDat,
           PhuongThuc: gd.PhuongThuc,
           SoTien: Number.parseFloat(gd.SoTien) || 0,
           RawTrangThai: gd.TrangThai,
