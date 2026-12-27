@@ -3,6 +3,7 @@ import { getSeatMap } from '../../api/bookingApi';
 import { matchesScreening, verifyCallOffer } from '../../utils/assistantHelper';
 import { refreshSeats } from '../../utils/seatRefresh';
 import { changeSeats, seatFacts, seatOffer, selectionIssue } from '../../services/voice/seatSelection';
+import { nextCallView } from '../../services/voice/seatView';
 import useLiveSeats from './useLiveSeats';
 
 const changed = 'Giá hoặc vị trí đã thay đổi. Bạn chọn lại ghế nhé.';
@@ -44,7 +45,7 @@ const useCallSeats = (paused) => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    update({ visible: true, loading: true, source, offer: source, selected: [] });
+    update({ visible: true, loading: true, source, offer: source, selected: [], noWebGL: Boolean(before?.noWebGL) });
     try {
       const map = await getSeatMap(source.showtimeId, controller.signal);
       if (controller.signal.aborted) return;
@@ -91,9 +92,8 @@ const useCallSeats = (paused) => {
     return seatFacts(update(selection(active, active.map, selected)));
   }, [update]);
   const setView = useCallback((map, view, noWebGL = false) => {
-    const active = current.current;
-    if (!active?.visible || active.map !== map || paused) return;
-    update({ ...active, view, noWebGL, notice: noWebGL ? 'Thiết bị không hỗ trợ 3D. Đã quay về sơ đồ 2D.' : '' });
+    const next = nextCallView(current.current, map, view, noWebGL, paused);
+    if (next) update(next);
   }, [paused, update]);
 
   const tap = seat => {

@@ -5,6 +5,19 @@ export const viewActions = [
   'overview', 'top', 'lights_off', 'lights_on', 'audience_on', 'audience_off',
 ];
 
+export function nextCallView(room, map, view, failed, paused) {
+  if (!room?.map || !map) return null;
+  if (failed) {
+    // A refresh replaces the map object. A lost context still belongs to the
+    // current screening, even while checkout has suspended camera actions.
+    const show = map.SuatChieu?.MaSuatChieu;
+    if (!show || show !== room.source.showtimeId || show !== room.map.SuatChieu?.MaSuatChieu) return null;
+    return { ...room, view: null, noWebGL: true, notice: 'Thiết bị không hỗ trợ 3D. Đã quay về sơ đồ 2D.' };
+  }
+  if (!room.visible || room.map !== map || room.noWebGL || paused) return null;
+  return { ...room, view, notice: '' };
+}
+
 const labelKey = value => value.toUpperCase().replace(/\s/g, '').replace(/–/g, '-').replace(/([A-Z])0(?=[1-9])/g, '$1');
 
 // A seat map is immutable until a new live quote arrives. Reuse the geometry

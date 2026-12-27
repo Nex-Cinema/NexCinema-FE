@@ -141,7 +141,8 @@ export const buildSeatMap3DLayout = data => {
     const rowIndex = rowNumber(row);
     const span = Number(seat.DoRongCot ?? 1);
     if (!Number.isSafeInteger(span) || span < 1 || span > 2) return result;
-    if (rowIndex > declaredRows || col + span - 1 > declaredColumns) return result;
+    if ((declaredRows > 0 && rowIndex > declaredRows) ||
+        (declaredColumns > 0 && col + span - 1 > declaredColumns)) return result;
     result[row] ||= {};
     result[row][col] = seat;
     return result;
@@ -229,6 +230,16 @@ export const buildSeatMap3DLayout = data => {
   };
   camera.position = getCameraPresetPosition(camera);
   return { seats, rows, totalRows, totalColumns, screen, room, camera };
+};
+
+// Older responses may omit dimensions or send null/zero. Use the same physical
+// grid for 2D, the 3D view and the call's seat validation before selecting.
+export const withSeatMapDimensions = data => {
+  const grid = data?.SoDoGhe;
+  if (!data?.Ghe?.length || (Number(grid?.TongHang) > 0 && Number(grid?.TongCot) > 0)) return data;
+  const { totalRows, totalColumns } = buildSeatMap3DLayout(data);
+  if (!totalRows || !totalColumns) return data;
+  return { ...data, SoDoGhe: { ...grid, TongHang: totalRows, TongCot: totalColumns } };
 };
 
 // In a loveseat, sit in the chosen cushion rather than hovering on its centre seam.

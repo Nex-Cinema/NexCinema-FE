@@ -75,6 +75,7 @@ export function createViewer(stage, layout, callbacks) {
     peekTimer = setTimeout(() => {
       if (transition || eye || disposed || focus !== id || !visible || document.hidden) return;
       const item = byId.get(id);
+      if (!item || !stage.clientWidth || !stage.clientHeight) return;
       const view = seatedPose(item, layout.screen, previewCamera.aspect, { ...look(), side });
       previewCamera.position.copy(view.pos);
       previewCamera.quaternion.copy(view.orientation);
@@ -89,6 +90,7 @@ export function createViewer(stage, layout, callbacks) {
       );
       const w = Math.floor(preview.width * ratio),
         h = Math.floor(preview.height * ratio);
+      if (!w || !h) return;
       const pixelRatio = renderer.getPixelRatio();
       try {
         renderer.setScissorTest(true);

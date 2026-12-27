@@ -4,6 +4,7 @@ import { changeSeats, explicitHold, gapAt, resolveLabel, seatFacts, seatOffer, s
   validSeatAction } from '../src/services/voice/seatSelection.js';
 import { countdown, holdLink, parseHold, readHold } from '../src/utils/holdCode.js';
 import { answerTool } from '../src/services/voice/dialogue.js';
+import { nextCallView } from '../src/services/voice/seatView.js';
 
 const show = '12345678-1234-abcd-b123-123456789abc';
 const source = {
@@ -32,6 +33,24 @@ const draft = (...names) => {
 const room = draft('C3', 'C4');
 const move = (name, ...args) => changeSeats(room, name, args);
 const labels = result => result.selected.map(s => s.TenGhe);
+
+test('graphics failure after a live refresh falls back with the latest draft even while checkout is paused', () => {
+  const current = { ...room, visible: true, map: structuredClone(map), view: { label: 'C4' } };
+  const view = { label: 'B4' };
+  for (const paused of [false, true]) {
+    const fallback = nextCallView(current, map, null, true, paused);
+    assert.equal(fallback.view, null);
+    assert.equal(fallback.noWebGL, true);
+    assert.equal(fallback.map, current.map);
+    assert.equal(fallback.selected, current.selected);
+    assert.equal(nextCallView(fallback, current.map, view, false, false), null);
+  }
+  const other = { ...map, SuatChieu: { MaSuatChieu: 'other-show' } };
+  assert.equal(nextCallView(current, other, null, true, false), null);
+  assert.equal(nextCallView(current, map, view, false, false), null);
+  assert.equal(nextCallView(current, current.map, view, false, true), null);
+  assert.equal(nextCallView(current, current.map, view, false, false).view, view);
+});
 
 test('a double seat has two positions, one price and one identity', () => {
   const pair = move('replace', 'e 03', 'E4', 'E3-E4', 'E3–4');

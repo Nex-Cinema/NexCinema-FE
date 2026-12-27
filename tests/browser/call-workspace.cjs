@@ -242,6 +242,13 @@ async function test(browser) {
       await click('Xem góc nhìn 3D');
       await idle();
       await click('Về sơ đồ 2D');
+      await click('Xem góc nhìn 3D');
+      await idle();
+      await p.locator('.aud-stage canvas').evaluate(canvas =>
+        canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+      await p.locator('.seat-grid').waitFor();
+      assert.deepEqual(await labels(), draft);
+      assert.equal(await button('Xem góc nhìn 3D').count(), 0);
       await p.setViewportSize({ width:390, height:844 });
       await connected();
       console.log('PASS independent 3D view, comparison, hold guard, 2D return, persistent microphone and peer');
@@ -268,6 +275,7 @@ async function test(browser) {
     await connected();
     await p.locator('.room-times button').nth(1).click();
     await p.locator('.seat-grid').waitFor();
+    if (process.env.TEST_3D === '1') assert.equal(await button('Xem góc nhìn 3D').count(), 0);
     assert.equal(await p.locator('.room-heading h2').innerText(), facts.offers[1].title);
     await p.locator('.room-times button').nth(0).click();
     await p.locator('.seat-grid').waitFor();

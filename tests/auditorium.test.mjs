@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { buildSeatMap3DLayout, getSeatPovCamera, PRESET_ANGLES, SEAT_3D_DIMENSIONS } from '../src/utils/seatMap3DHelper.js';
+import {
+  buildSeatMap3DLayout, getSeatPovCamera, PRESET_ANGLES, SEAT_3D_DIMENSIONS, withSeatMapDimensions,
+} from '../src/utils/seatMap3DHelper.js';
 import { overviewPose, seatedPose } from '../src/components/Seats/theatre/camera.js';
 
 function room(rows, cols, aisles = {}) {
@@ -16,6 +18,24 @@ function room(rows, cols, aisles = {}) {
     }
   return buildSeatMap3DLayout({ SoDoGhe: { TongHang: rows, TongCot: cols, CauTruc: { aisles } }, Ghe: seats });
 }
+
+test('missing and zero dimensions use the actual grid including the second cushion of the last pair', () => {
+  const Ghe = [{ TenGhe: 'A2' }, { TenGhe: 'C3–C4', DoRongCot: 2 }];
+  for (const missing of [undefined, null, 0, '0']) {
+    const data = { Ghe, SoDoGhe: { TongHang: missing, TongCot: missing } };
+    const layout = buildSeatMap3DLayout(data);
+    assert.equal(layout.seats.length, 2);
+    assert.equal(layout.totalRows, 3);
+    assert.equal(layout.totalColumns, 4);
+    const restored = withSeatMapDimensions(data);
+    assert.deepEqual(restored.SoDoGhe, { TongHang: 3, TongCot: 4 });
+    assert.equal(restored.Ghe, Ghe);
+    assert.equal(withSeatMapDimensions(restored), restored);
+  }
+  for (const SoDoGhe of [{ TongHang: 2, TongCot: 0 }, { TongHang: null, TongCot: 3 }]) {
+    assert.deepEqual(buildSeatMap3DLayout({ Ghe, SoDoGhe }).seats.map(s => s.label), ['A2']);
+  }
+});
 
 test('empty aisle rows preserve physical positions and do not remove the following row', () => {
   const hall = room(8, 10, { rows: [4], cols: [5] });
