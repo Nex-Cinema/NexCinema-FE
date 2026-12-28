@@ -48,11 +48,11 @@ async function exercise(browser, width, touch) {
     window.testStage = document.querySelector('.aud-stage canvas');
     window.testClip = document.querySelector('.aud-film video');
   });
+  assert.equal(await btn('Ánh sáng theo video').getAttribute('aria-pressed'), 'true');
   if (touch) {
     // The touch fixture has reduced motion enabled. Wait for a deliberate
-    // gesture before downloading media or turning on dynamic illumination.
+    // gesture before downloading media.
     assert(await page.evaluate(() => testClip.paused && !testClip.getAttribute('src')));
-    assert.equal(await btn('Ánh sáng theo video').getAttribute('aria-pressed'), 'false');
     await btn('Phát phim mẫu').click();
   }
   await page.waitForFunction(() => testClip.muted && !testClip.paused && testClip.currentTime > 0);

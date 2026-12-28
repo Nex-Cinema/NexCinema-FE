@@ -80,6 +80,13 @@ const fragmentShader =
     return fract(52.982 * fract(dot(p, vec2(.06711056, .00583715)))) - .5;
   }
 
+  vec3 projectedLight(vec3 color) {
+    float peak = max(color.r, max(color.g, color.b));
+    float low = min(color.r, min(color.g, color.b));
+    // Amplify saturated colors without adding white to the reflected light.
+    return color + (color - low) * (.75 * (peak - low) / max(peak, .02));
+  }
+
   void main() {
     vec3 n = normalize(surfaceNormal);
     vec3 v = normalize(cameraPosition - point);
@@ -104,28 +111,35 @@ const fragmentShader =
     // Approximate a finite luminous screen with eight patches. Evaluate
     // the projected solid angle and receiver normal in world coordinates.
     vec3 energy = vec3(0.), radiance = vec3(0.);
+    vec3 roomWash = vec3(0.);
     vec3 spill = film ? vec3(0.) : projection;
     if (film && bounce) {
       float patchArea=.5*screenSize.x*screenSize.y;
       for (int i=0; i<8; i++){
         vec2 uv=(vec2(float(i%4),float(i/4))+.5)/vec2(4.,2.);
-        vec3 c=texture2D(zones,uv).rgb;
+        vec3 c=projectedLight(texture2D(zones,uv).rgb);
         vec2 center=(uv*2.-1.)*screenSize.xy;
         vec3 d=vec3(center.x-point.x, center.y+screenSize.z-point.y,-screenDist);
         float inv=inversesqrt(dot(d,d)+.01);
         float weight=(patchArea*0.31831)*screenDist*inv/(dot(d,d)+patchArea*.31831);
         energy+=c*weight*max(dot(n,d*inv),0.);
         radiance+=c*weight;
+        roomWash+=c/8.;
       }
       vec2 nearUV=clamp(vec2(point.x,point.y-screenSize.z)/(2.*screenSize.xy)+.5,vec2(.125,.25),vec2(.875,.75));
-      vec3 edgeColor=texture2D(zones,nearUV).rgb;
-      spill=min(vec3(1.9),radiance*4.6+edgeColor*1.2*exp(-.32*screenDist));
-      // The measured projection fades less than the ambient light, so
-      // bright scenes still cast a directional reflection on dark fabric.
-      float reflected = mix(.27, 1., house) / exposure;
+      vec3 edgeColor=projectedLight(texture2D(zones,nearUV).rgb);
+      vec3 brightSpill = radiance*4.6 + edgeColor*1.2*exp(-.32*screenDist);
+      // Compress highlights together to preserve the hue of the brightest spill.
+      spill = brightSpill / (1. + .38*max(brightSpill.r, max(brightSpill.g, brightSpill.b)));
+      // The projector stays bright when the room lamps are switched off.
+      float reflected = mix(.62, 1.25, house) / exposure;
       energy *= reflected;
       radiance *= reflected;
       spill *= reflected;
+      // Soft secondary bounce reaches surfaces that face away from the screen,
+      // such as the visible seat backs. Keep it strongest near the front.
+      float indirect = (.22 + .78/(1. + .037*screenDist*screenDist)) / exposure;
+      roomWash = mix(roomWash, edgeColor, .22) * indirect;
     }
     vec3 result;
     #ifdef RECLINER
@@ -147,7 +161,7 @@ const fragmentShader =
       result = (tint*illumination + coat * spec * (.22+.78*heightAO))
         * (.42+.58*heightAO);
       if (film){
-        result+=spill*(rim*.105+upright*.038)*(.1+.9*heightAO)+energy*.045;
+        result+=spill*(.024+rim*.105+upright*.048)*(.1+.9*heightAO)+energy*.065;
       }
       result *= 1. + noise * .14;
       #ifdef AUDIENCE
@@ -156,6 +170,7 @@ const fragmentShader =
           + spill * (halo*.23 + .002*upright) * (1. + noise*.33)
           + amber * .012 * abs(n.x) * rim;
       #endif
+      result += roomWash * (.047 + .04*heightAO) * (1. + noise*.12);
       result *= exposure;
       result += selected * fabric * (vec3(.27,.022,.008) + rim*vec3(.72,.27,.1));
     #else
@@ -168,7 +183,7 @@ const fragmentShader =
       vec3 light = ambience + screenLight + warm * ((sconce*1.8 + beam*2.56 + cove*1.2)*house);
       light *= .56 + .44 * max(dot(n, normalize(vec3(-sign(point.x),1.,.25))),0.);
       result = tint * light;
-      if (film) result += energy*.081 + radiance*.013;
+      if (film) result += energy*.12 + radiance*.036;
       if (type > .5 && type < 1.5) {
         // Directional carpet texture, edge falloff and reflected stair lights.
         float walkway = smoothstep(-.16,.12,aisle);
@@ -194,6 +209,8 @@ const fragmentShader =
         result = tint * (.06+house*.25 + .31*upright) * velvet;
         result += spill * vec3(.045,.028,.034) * (1.-smoothstep(0.,1.25,abs(point.x)-screenSize.x));
       }
+      float textureShade = .68 + .32 * max(dot(n, normalize(vec3(-sign(point.x),1.,.25))),0.);
+      result += roomWash * .105 * textureShade * (1. + noise*.12);
       result *= exposure;
       // Step markers and the lens stay visible. Wall and ceiling lamps
       // follow the house circuit all the way to black.

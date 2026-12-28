@@ -58,7 +58,7 @@ async function check(browser) {
   await page.locator('.aud-film video').waitFor({ state: 'attached' });
   await button('Tắt đèn rạp').click();
   await button('Hiện số ghế').click();
-  await button('Ánh sáng theo video').click();
+  assert.equal(await button('Ánh sáng theo video').getAttribute('aria-pressed'), 'true');
   const source = readFileSync(join(__dirname, '../fixtures/projection.mp4'));
   const video = page.locator('.aud-film video');
   await video.evaluate(async (element, bytes) => {
@@ -84,12 +84,13 @@ async function check(browser) {
   const black = await sample(0.68);
   const white = await sample(2.18);
   await button('Bật đèn rạp').click();
+  const litBlack = await sample(0.72);
   const lit = await sample(2.26);
   await button('Tắt đèn rạp').click();
   const dimmed = await sample(2.31);
   for (const zone of ['wallL', 'wallR', 'seatL', 'seatR', 'carpet']) {
     const sum = frame => frame[zone].reduce((a, b) => a + b, 0);
-    assert(sum(white) < sum(lit) * 0.6, 'Room still bright in ' + zone);
+    assert(sum(black) < sum(litBlack) * 0.6, 'House lights did not dim in ' + zone);
     assert(Math.abs(sum(dimmed) - sum(white)) < 2, 'Room did not return to dark in ' + zone);
   }
   assert(Math.abs(white.screen[1] - lit.screen[1]) < 2, 'House lights dimmed the film');
@@ -103,16 +104,17 @@ async function check(browser) {
   for (const zone of ['seatL', 'seatR', 'wallL', 'wallR', 'carpet']) {
     const total = frame => frame[zone].reduce((a, b) => a + b, 0);
     assert(total(white) > total(grey) && total(grey) > total(dark) && total(dark) >= total(black), zone);
+    assert(total(white) - total(black) > 45, 'Bright frames must light up ' + zone);
     assert(Math.abs(total(black) - total(again)) < 2, 'Previous light persisted on ' + zone);
     assert(total(white) > total(off) + 3, 'Missing light control for ' + zone);
   }
   for (const pair of ['wall', 'seat']) {
     assert(
-      left[pair + 'L'][0] > right[pair + 'L'][0] + 4 && right[pair + 'R'][0] > left[pair + 'R'][0] + 4,
+      left[pair + 'L'][0] > right[pair + 'L'][0] + 14 && right[pair + 'R'][0] > left[pair + 'R'][0] + 14,
       pair + ' red',
     );
     assert(
-      left[pair + 'R'][2] > right[pair + 'R'][2] + 4 && right[pair + 'L'][2] > left[pair + 'L'][2] + 4,
+      left[pair + 'R'][2] > right[pair + 'R'][2] + 14 && right[pair + 'L'][2] > left[pair + 'L'][2] + 14,
       pair + ' blue',
     );
   }

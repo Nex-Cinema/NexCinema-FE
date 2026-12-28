@@ -27,7 +27,10 @@ const passFS =
     // Integrate 64 samples per tile. All values remain linear until display.
     for(int j=0;j<8;j++)for(int i=0;i<8;i++){
       vec2 p=(region+(vec2(float(i),float(j))+.5)/8.)/vec2(4.,2.);
-      sum+=frameAt(p);
+      // Give the simulated projector more range in ordinary graded footage.
+      // Keep black frames dark and apply the lift only to the room sampler.
+      vec3 signal=clamp((frameAt(p)-.004)/.996,0.,1.);
+      sum+=pow(signal,vec3(.68));
     }
     gl_FragColor=vec4(mix(texture2D(previous,st).rgb,sum/64.,blend),1.);
   }`;

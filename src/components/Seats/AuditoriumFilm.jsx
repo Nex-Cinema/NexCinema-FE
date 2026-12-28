@@ -23,7 +23,7 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
   const media = useRef(null);
   const command = useRef(null);
   const [state, setState] = useState('idle');
-  const [bounce, setBounce] = useState(() => !reduced());
+  const [bounce, setBounce] = useState(true);
   const [sound, setSound] = useState(Boolean(source && !embedded));
   const [silent, setSilent] = useState(false);
   const embed = !embedded && getYoutubeEmbedUrl(trailer);
