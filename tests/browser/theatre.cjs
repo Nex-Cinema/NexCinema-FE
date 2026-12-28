@@ -121,7 +121,7 @@ async function exercise(browser, width, touch) {
   await idle();
   assert(frontAngle > parseInt(await page.locator('.aud-angle strong').innerText(), 10));
   await btn('Mô phỏng khán giả').click();
-  await btn('Giảm ánh sáng').click();
+  await btn('Tắt đèn rạp').click();
   await btn('Chọn D3').click();
   await btn('Về sơ đồ ghế').click();
   await idle();

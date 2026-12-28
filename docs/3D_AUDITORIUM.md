@@ -28,7 +28,7 @@ Dùng Tab để vào bản đồ, phím mũi tên để di chuyển, phím cách
 | Mạng lỗi, sai định dạng, thiếu CORS | Giữ hình tĩnh hoặc khung hình cuối, hiện nút **Thử lại**. Việc chọn ghế không bị chặn. |
 | Trình duyệt chặn phát, tiết kiệm dữ liệu hoặc giảm chuyển động | Người xem có thể bấm **Phát**. Khi giảm chuyển động, ánh sáng động mặc định tắt. |
 
-Nút bóng đèn điều khiển đèn phòng. Với MP4 hoặc WebM, nút máy chiếu điều khiển ánh sáng hắt theo từng khung hình. Với YouTube, ánh sáng phòng dựa trên ảnh phim. Khi gọi Nex AI, trailer khởi động ở chế độ tắt tiếng. Trình phát không gửi video hay âm thanh vào cuộc gọi và không cần thêm công cụ cho Nex AI.
+Chọn **Tắt đèn rạp** để tắt đèn tường và trần, giảm ánh hắt lên ghế, đồng thời làm tối trang chọn ghế. Đèn bậc thang và biển thoát hiểm vẫn sáng nhẹ. Độ sáng của màn chiếu giữ nguyên. Chọn **Bật đèn rạp** để khôi phục ánh sáng. Với MP4 hoặc WebM, nút máy chiếu điều khiển ánh sáng hắt theo từng khung hình. Với YouTube, ánh sáng phòng dựa trên ảnh phim. Khi gọi Nex AI, trailer khởi động ở chế độ tắt tiếng. Trình phát không gửi video hay âm thanh vào cuộc gọi và không cần thêm công cụ cho Nex AI.
 
 ### Cấu hình phim thật
 

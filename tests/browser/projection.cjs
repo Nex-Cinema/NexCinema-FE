@@ -56,7 +56,7 @@ async function check(browser) {
   const button = name => page.getByRole('button', { name, exact: true });
   const stage = page.locator('.aud-stage');
   await page.locator('.aud-film video').waitFor({ state: 'attached' });
-  await button('Giảm ánh sáng').click();
+  await button('Tắt đèn rạp').click();
   await button('Hiện số ghế').click();
   await button('Ánh sáng theo video').click();
   const source = readFileSync(join(__dirname, '../fixtures/projection.mp4'));
@@ -83,6 +83,16 @@ async function check(browser) {
   // 1.5 seconds per field. First black, white, red/blue and the reverse.
   const black = await sample(0.68);
   const white = await sample(2.18);
+  await button('Bật đèn rạp').click();
+  const lit = await sample(2.26);
+  await button('Tắt đèn rạp').click();
+  const dimmed = await sample(2.31);
+  for (const zone of ['wallL', 'wallR', 'seatL', 'seatR', 'carpet']) {
+    const sum = frame => frame[zone].reduce((a, b) => a + b, 0);
+    assert(sum(white) < sum(lit) * 0.6, 'Room still bright in ' + zone);
+    assert(Math.abs(sum(dimmed) - sum(white)) < 2, 'Room did not return to dark in ' + zone);
+  }
+  assert(Math.abs(white.screen[1] - lit.screen[1]) < 2, 'House lights dimmed the film');
   const left = await sample(3.68);
   const right = await sample(5.18);
   const grey = await sample(6.68);

@@ -210,6 +210,10 @@ async function test(browser) {
       });
       assert.equal(await p.evaluate(() => new URL(hardware.screen.src).pathname), '/embed/YoHD9XEInc0');
       assert.equal(await room.locator('video').count(), 0);
+      const film = room.locator('.aud-film-youtube');
+      await film.getByRole('button', { name: 'Tạm dừng' }).click();
+      await film.getByRole('button', { name: 'Phát trailer' }).click();
+      await film.locator('button', { hasText: 'Tạm dừng' }).waitFor();
       assert.equal(await button('Bật tiếng trailer').count(), 0);
       await visual('theatre-phone');
       await audit(p, 'theatre-phone');
@@ -239,6 +243,8 @@ async function test(browser) {
         && hardware.screen.dataset.muted === 'true'));
       assert.match(await room.locator('.aud-seek strong').innerText(), /E3/);
       assert.equal((await select('lights_off')).preview.lights, 'dim');
+      await idle();
+      assert.equal(await room.getAttribute('data-dim'), 'true');
       assert.equal((await select('audience_off')).preview.simulatedAudience, false);
       await click('Bật đèn rạp');
       assert.equal((await select('inspect')).preview.lights, 'on');

@@ -321,6 +321,7 @@ function Auditorium({
       aria-label="Phòng chiếu 3D"
       className={`auditorium${full ? ' auditorium--expanded' : ''}${eye ? ' is-seated' : ''}${!labels ? ' no-numbers' : ''}${youtube ? ' has-youtube' : ''}`}
       data-ready={ready}
+      data-dim={dim || undefined}
       data-view={eye ? 'seat' : preset || 'orbit'}
       onKeyDown={navigate}
     >
@@ -383,7 +384,7 @@ function Auditorium({
             )}
             <Control
               icon={dim ? LightbulbOff : Lightbulb}
-              label={dim ? 'Bật đèn rạp' : 'Giảm ánh sáng'}
+              label={dim ? 'Bật đèn rạp' : 'Tắt đèn rạp'}
               active={dim}
               onClick={() => changeView({ dim: !dim })}
             />

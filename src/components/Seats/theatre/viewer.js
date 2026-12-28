@@ -171,7 +171,7 @@ export function createViewer(stage, layout, callbacks) {
     const moved = cameraChanged || !!transition;
     if (moved) positionCamera(now);
     if (lighting) {
-      const t = smootherstep(now - lighting.start, 0, 340);
+      const t = smootherstep(now - lighting.start, 0, 580);
       lights.house.value = lerp(lighting.from, lighting.to, t);
       if (t >= 1) lighting = null;
     }
@@ -348,7 +348,7 @@ export function createViewer(stage, layout, callbacks) {
       refresh();
     },
     setDim(dim) {
-      const value = dim ? 0.025 : 1;
+      const value = dim ? 0 : 1;
       if (reduceMotion.matches) {
         lights.house.value = value;
         lighting = null;

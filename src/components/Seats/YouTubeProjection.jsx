@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Focus, RefreshCw, Projector } from 'lucide-react';
+import { ExternalLink, Focus, Pause, Play, RefreshCw, Projector } from 'lucide-react';
 import { theatreEmbedUrl, youtubeId } from '../../utils/video';
 
 let api;
@@ -162,13 +162,18 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
         sync();
       }
     });
-    controls.current = retry => {
-      if (!retry && ready && canPlay()) {
-        if (embedded) player.mute();
-        player.playVideo();
-      } else {
+    controls.current = action => {
+      if (action === 'error') {
         removeFrame();
         sync();
+      } else if (ready && action === 'playing') {
+        wantsPlayback = false;
+        player.pauseVideo();
+      } else if (ready) {
+        wantsPlayback = true;
+        if (embedded) player.mute();
+        if (canPlay()) player.playVideo();
+        else node.scrollIntoView({ block: 'center' });
       }
     };
     return () => {
@@ -189,10 +194,15 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
           <Focus size={16} />
           Về màn chiếu
         </button>
-      ) : state === 'error' || state === 'blocked' ? (
-        <button type="button" onClick={() => controls.current?.(state === 'error')}>
+      ) : state === 'error' ? (
+        <button type="button" onClick={() => controls.current?.(state)}>
           <RefreshCw size={16} />
-          {state === 'error' ? 'Thử lại' : 'Phát trailer'}
+          Thử lại
+        </button>
+      ) : state === 'ready' || state === 'playing' || state === 'blocked' ? (
+        <button type="button" onClick={() => controls.current?.(state)}>
+          {state === 'playing' ? <Pause size={16} /> : <Play size={16} />}
+          {state === 'playing' ? 'Tạm dừng' : 'Phát trailer'}
         </button>
       ) : (
         <span className="aud-film-name">

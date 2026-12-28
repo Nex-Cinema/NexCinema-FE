@@ -7,9 +7,10 @@ import { theatreMaterial } from './lighting';
 const PLAIN = 0,
   CARPET = 1,
   FABRIC = 2,
-  EMISSIVE = 3,
+  GUIDE = 3,
   SURROUND = 4,
-  VELVET = 5;
+  VELVET = 5,
+  LAMP = 6;
 const brass = 0xb17d42,
   iron = 0x242228,
   amber = 0xffbb6b,
@@ -43,7 +44,7 @@ function boxBatch(parent, material, create) {
   return mesh;
 }
 
-function exitSigns(group, width, z, y) {
+function exitSigns(group, width, z, y, house) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 72;
@@ -57,6 +58,7 @@ function exitSigns(group, width, z, y) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.MeshBasicMaterial({ map });
+  material.onBeforeRender = () => material.color.setScalar(0.16 + 0.84 * house.value);
   const geometry = new THREE.PlaneGeometry(0.55, 0.155);
   for (const side of [-1, 1]) {
     const mesh = new THREE.Mesh(geometry, material);
@@ -96,21 +98,21 @@ export function buildRoom(scene, layout, uniforms) {
           const x = side * (hw - lane / 2);
           box(x, (bottom + level) / 2, edge + tread / 4, lane, level - bottom, tread / 2, 0x402128, CARPET);
           box(x, level + 0.009, edge + 0.025, lane - 0.07, 0.019, 0.055, 0x795336);
-          box(x, level + 0.022, edge + 0.016, lane - 0.16, 0.012, 0.022, 0xffb461, EMISSIVE);
+          box(x, level + 0.022, edge + 0.016, lane - 0.16, 0.012, 0.022, 0xffb461, GUIDE);
           box(side * (hw - 0.135), level + 0.105, edge + 0.3, 0.047, 0.21, tread / 2, 0x2c181c);
-          box(side * (hw - 0.16), level + 0.11, edge + 0.32, 0.022, 0.045, 0.23, amber, EMISSIVE);
+          box(side * (hw - 0.16), level + 0.11, edge + 0.32, 0.022, 0.045, 0.23, amber, GUIDE);
         }
       }
       for (const x of aisles) {
         if (Math.abs(x) >= bankWidth / 2) continue;
-        box(x, y + 0.014, z - tread / 2 + 0.04, pitch - 0.13, 0.02, 0.039, amber, EMISSIVE);
+        box(x, y + 0.014, z - tread / 2 + 0.04, pitch - 0.13, 0.02, 0.039, amber, GUIDE);
       }
     }
     const tail = backZ - back - tread / 2;
     box(0, (room.rise - 0.085) / 2, backZ - tail / 2, width, room.rise + 0.085, tail, 0x362029, CARPET);
     // Low black stage and continuous recessed screen wash.
     box(0, 0.11, frontZ + 0.75, width, 0.23, 1.48, 0x141018);
-    box(0, 0.185, frontZ + 1.495, width - 0.33, 0.028, 0.018, 0x93502c, EMISSIVE);
+    box(0, 0.185, frontZ + 1.495, width - 0.33, 0.028, 0.018, 0x93502c, LAMP);
   });
 
   const front = new THREE.Group();
@@ -162,7 +164,7 @@ export function buildRoom(scene, layout, uniforms) {
         if (i === 0) continue;
         at(0.103, y, z, 0.095, 0.98, 0.13, 0x433337);
         at(0.154, y, z, 0.052, 0.8, 0.081, brass);
-        at(0.184, y, z, 0.028, 0.69, 0.052, 0xffd298, EMISSIVE);
+        at(0.184, y, z, 0.028, 0.69, 0.052, 0xffd298, LAMP);
         lamps.push([side * (hw - 0.21), y, z, 0.62, 2.25]);
         // Suspended surround speakers, individually tilted down into the bank.
         if (i > 0 && i < bays - 1) {
@@ -174,7 +176,7 @@ export function buildRoom(scene, layout, uniforms) {
         }
       }
       at(0.14, height - 0.24, z0, 0.27, 0.44, depth, iron);
-      at(0.28, height - 0.43, z0, 0.021, 0.024, depth, amber, EMISSIVE);
+      at(0.28, height - 0.43, z0, 0.021, 0.024, depth, amber, LAMP);
       const doorZ = screen.position.z + 1.82;
       at(0.121, 1.19, doorZ, 0.124, 2.38, 1.46, 0x33252a);
       at(0.178, 1.12, doorZ, 0.03, 2.23, 1.29, 0x121118);
@@ -183,7 +185,7 @@ export function buildRoom(scene, layout, uniforms) {
     });
     addPracticalLights(wall, lamps, uniforms);
   }
-  exitSigns(front, hw, screen.position.z + 1.82, 2.38);
+  exitSigns(front, hw, screen.position.z + 1.82, 2.38, uniforms.house);
   const ceiling = boxBatch(scene, material, box => {
     box(0, height + 0.08, z0, width, 0.16, depth, 0x232027);
     const count = Math.round(width / 1.75);
@@ -194,12 +196,12 @@ export function buildRoom(scene, layout, uniforms) {
         for (let j = 0; j < bays; j++) {
           const z = frontZ + ((j + 0.61) * depth) / bays;
           box(x, height - 0.08, z, 0.16, 0.034, 0.16, black);
-          box(x, height - 0.104, z, 0.089, 0.012, 0.089, 0xf8bd79, EMISSIVE);
+          box(x, height - 0.104, z, 0.089, 0.012, 0.089, 0xf8bd79, LAMP);
         }
       }
     }
     for (const side of [-1, 1])
-      box(side * (hw - 0.67), height - 0.12, z0, 0.041, 0.038, depth - 0.42, 0xea9e59, EMISSIVE);
+      box(side * (hw - 0.67), height - 0.12, z0, 0.041, 0.038, depth - 0.42, 0xea9e59, LAMP);
   });
 
   const rear = boxBatch(scene, material, box => {
@@ -209,12 +211,12 @@ export function buildRoom(scene, layout, uniforms) {
       box(x, height / 2, backZ - 0.04, width / 11 - 0.06, height, 0.09, 0x301921, FABRIC);
       if (i % 3 === 0) {
         box(x, room.rise + 1.79, backZ - 0.097, 0.15, 0.93, 0.055, iron);
-        box(x, room.rise + 1.79, backZ - 0.14, 0.052, 0.79, 0.027, 0xffc685, EMISSIVE);
+        box(x, room.rise + 1.79, backZ - 0.14, 0.052, 0.79, 0.027, 0xffc685, LAMP);
       }
     }
     box(0, height - 0.93, backZ - 0.149, 2.1, 0.73, 0.18, black);
     box(0, height - 0.93, backZ - 0.245, 1.97, 0.6, 0.025, 0x324051);
-    box(0, height - 0.93, backZ - 0.26, 0.178, 0.139, 0.037, 0xcde4ff, EMISSIVE);
+    box(0, height - 0.93, backZ - 0.26, 0.178, 0.139, 0.037, 0xcde4ff, GUIDE);
   });
 
   const lightPath = new THREE.Group();

@@ -98,6 +98,9 @@ const fragmentShader =
     float upright = max(n.y, 0.);
     float falloff = 1. / (1. + .06 * screenDist * screenDist);
     float noise = grain(gl_FragCoord.xy);
+    // Dark-adapt the room, never the film. Keep a little more reflected
+    // colour close to the screen than on the rear wall and back rows.
+    float exposure = mix(.065 + .065*falloff, 1., house);
     // Approximate a finite luminous screen with eight patches. Evaluate
     // the projected solid angle and receiver normal in world coordinates.
     vec3 energy = vec3(0.), radiance = vec3(0.);
@@ -117,6 +120,12 @@ const fragmentShader =
       vec2 nearUV=clamp(vec2(point.x,point.y-screenSize.z)/(2.*screenSize.xy)+.5,vec2(.125,.25),vec2(.875,.75));
       vec3 edgeColor=texture2D(zones,nearUV).rgb;
       spill=min(vec3(1.9),radiance*4.6+edgeColor*1.2*exp(-.32*screenDist));
+      // The measured projection fades less than the ambient light, so
+      // bright scenes still cast a directional reflection on dark fabric.
+      float reflected = mix(.27, 1., house) / exposure;
+      energy *= reflected;
+      radiance *= reflected;
+      spill *= reflected;
     }
     vec3 result;
     #ifdef RECLINER
@@ -147,6 +156,7 @@ const fragmentShader =
           + spill * (halo*.23 + .002*upright) * (1. + noise*.33)
           + amber * .012 * abs(n.x) * rim;
       #endif
+      result *= exposure;
       result += selected * fabric * (vec3(.27,.022,.008) + rim*vec3(.72,.27,.1));
     #else
       vec3 ambience = vec3(.034,.032,.052)+house*vec3(.148,.139,.147);
@@ -155,7 +165,7 @@ const fragmentShader =
       float edge = abs(lampX) / (.14 + abs(lampY)*.65);
       float beam = exp(-edge*edge - abs(lampY)*.94 - max(0.,side)*4.) * smoothstep(.03,.5,abs(lampY));
       float cove = exp(-max(side,0.)*1.65 - abs(height-point.y)*3.2);
-      vec3 light = ambience + screenLight + warm * ((sconce*1.8 + beam*2.56 + cove*1.2)*(.04+.96*house));
+      vec3 light = ambience + screenLight + warm * ((sconce*1.8 + beam*2.56 + cove*1.2)*house);
       light *= .56 + .44 * max(dot(n, normalize(vec3(-sign(point.x),1.,.25))),0.);
       result = tint * light;
       if (film) result += energy*.081 + radiance*.013;
@@ -174,10 +184,8 @@ const fragmentShader =
         // Perforated wall fabric and warm, double-ended wall washers.
         float rib = sin(point.z*90.);
         result *= 1. + (.13*rib + noise*.14);
-        result += amber * (.106*beam + .057*sconce + .047*cove) * (.035+.965*house);
+        result += amber * (.106*beam + .057*sconce + .047*cove) * house;
         result *= .40+.60*smoothstep(.0,.86,point.y-level);
-      } else if (type > 2.5 && type < 3.5) {
-        result = tint * (.13 + house*1.27);
       } else if (type > 3.5 && type < 4.5) {
         vec2 q = abs(vec2(point.x,point.y-screenSize.z))-screenSize.xy;
         result += spill * .135 * exp(-length(max(q,0.))*4.2);
@@ -186,8 +194,12 @@ const fragmentShader =
         result = tint * (.06+house*.25 + .31*upright) * velvet;
         result += spill * vec3(.045,.028,.034) * (1.-smoothstep(0.,1.25,abs(point.x)-screenSize.x));
       }
+      result *= exposure;
+      // Step markers and the lens stay visible. Wall and ceiling lamps
+      // follow the house circuit all the way to black.
+      if (type > 2.5 && type < 3.5) result = tint * mix(.038, 1.4, house);
+      if (type > 5.5) result = tint * (1.4 * house);
     #endif
-    // Soft falloff towards the ceiling and behind the screen surround.
     gl_FragColor = vec4(result,1.);
     #include <colorspace_fragment>
   }

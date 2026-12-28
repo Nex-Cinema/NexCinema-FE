@@ -24,7 +24,7 @@ export function addPracticalLights(group, locations, lights) {
       void main() {
         float r = length(vUv)*2.;
         float glow = pow(max(0.,1.-r),3.5);
-        gl_FragColor=vec4(1.,.6,.29,glow*(.105+.345*house));
+        gl_FragColor=vec4(1.,.6,.29,glow*.45*house);
       }
     `,
   });
@@ -84,7 +84,7 @@ export function addProjectionBeam(parent, room, screen, uniforms) {
           scatter+=(1.-smoothstep(.32,1.,max(r.x,r.y))) * (1.-u) / (.2+u);
         }
         float show=1.-smoothstep(.5,.99,facing);
-        float amount=scatter*.009*show*(1.-house*.53);
+        float amount=scatter*.009*show*mix(.16,.47,house);
         vec3 beamColor=projection;
         if(film) beamColor = bounce ? texture2D(zones, vec2(.5)).rgb*1.9 : vec3(0.);
         gl_FragColor=vec4(beamColor,amount);

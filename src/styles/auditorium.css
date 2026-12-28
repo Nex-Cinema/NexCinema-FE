@@ -727,3 +727,44 @@
   .aud-film-youtube .aud-player-switch span { display:none; }
   .aud-film-youtube :is(a,button,.aud-film-name) { padding-inline:4px; }
 }
+
+/* The surrounding booking page sits in the same light as the auditorium.
+   Keep dialogs, the movie surface and the independent call controls untouched. */
+.client-cinema:has(.cinema-main .auditorium[data-dim]) {
+  background-color: #050508;
+
+  & > :is(.cinema-main, footer), & .nav-inner, & .nav-mobile {
+    --client-surface: #0e0e13;
+    --client-text: #e0dee5;
+    --client-muted: #a4a2ad;
+    --client-border: #2c2b33;
+    --ticket-rule: var(--client-border);
+    --control-bg: #1b1b23;
+    --ticket-tint: #30161d;
+    --focus-red: #ff7883;
+    color: var(--client-text);
+  }
+
+  & > :is(.cinema-nav, footer), & .nav-mobile { background-color: #0a0a0e; }
+  & .nex-brand img { filter: invert(1) hue-rotate(180deg) brightness(.83); }
+  & :is(.nav-nex, .studio-ask, .studio-picked button, .studio-mode [aria-pressed='true'],
+    .studio-times [aria-pressed='true'], [aria-current='step'] .booking-step-label) { color: var(--focus-red); }
+  & :is(.booking-step-label.text-neutral-500, .booking-step-index.bg-white, footer .text-neutral-500) { color: var(--client-muted); }
+  & .booking-step-index.bg-white { border-color: var(--client-border); background: var(--client-surface); }
+  & .booking-step-rule.bg-neutral-200 { background: var(--client-border); }
+  & :is(.client-footer-title, .text-amber-900, .client-footer-link:hover) { color: var(--client-text); }
+  & .aud-key [data-kind='standard'] { color: #ec6e78; }
+  & .aud-key [data-kind='vip'] { color: #eac17e; }
+  & .aud-key [data-kind='couple'] { color: #ed9cc2; }
+  & .aud-key [data-kind='held'] { color: #8dcadf; }
+}
+.auditorium[data-dim] .aud-projection {
+  box-shadow: 0 0 0 4px #030305, 0 0 16px rgb(198 211 255 / 5%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .client-cinema:has(.cinema-main .auditorium),
+  .client-cinema:has(.cinema-main .auditorium) :is(.cinema-nav, .cinema-main, .seat-studio, .studio-bottom, footer) {
+    transition: background-color .58s ease, color .58s ease, border-color .58s ease;
+  }
+  .aud-projection { transition: box-shadow .58s ease; }
+}
