@@ -115,7 +115,9 @@ npm run dev
 
 ### Chuẩn bị trailer 3D trước khi build
 
-Sau khi migrate và nhập danh mục phim, chạy lệnh dưới đây từ thư mục frontend. Máy chạy lệnh cần FFmpeg, ffprobe và yt-dlp. Xem [hướng dẫn cài đặt và triển khai](https://github.com/Nex-Cinema/backend#deploy-the-3d-trailers).
+Đặt hai repo `backend/` và `NexCinema-FE/` cùng cấp. Trước khi hai PR được merge, dùng nhánh `feat/voice-seat-preview` của cả hai repo. Cấu hình `.env`, chuẩn bị database có danh mục phim và cài FFmpeg, ffprobe, yt-dlp theo [hướng dẫn backend](https://github.com/Nex-Cinema/backend/blob/feat/voice-seat-preview/README.md#deploy-the-3d-trailers).
+
+Từ thư mục frontend, chuyển sang **backend** để chạy bước nhập trailer trước khi build web.
 
 ```bash
 cd ../backend
@@ -123,7 +125,7 @@ npm run trailers:missing
 cd ../NexCinema-FE
 ```
 
-Lệnh lấy URL YouTube trong `Phim.Trailer`, chỉ tải phần hình khi thiếu MP4 và cập nhật `Trailer3D`. MP4 nằm ở `public/trailers/` và không vào Git. Muốn xem có tiếng, chọn **YouTube**. Nếu đã chép kho MP4 sang máy mới, chạy `npm run trailers -- sync` ở backend để ghép lại mà không tải thêm. Nếu chạy bằng container, gắn thư mục `TRAILER_DIR` vào đường dẫn phục vụ `/trailers/` của web.
+Với máy mới chưa có video, lệnh đọc `Phim.Trailer`, nhập các nguồn được phép sử dụng và cập nhật `Trailer3D`. MP4 có tiếng được giữ nguyên, file thiếu tiếng được kiểm tra để nâng cấp. File nằm ở `public/trailers/` và không vào Git. Chỉ dùng `npm run trailers -- sync` khi đã có sẵn kho MP4. Nếu chạy bằng container, gắn thư mục `TRAILER_DIR` vào đường dẫn phục vụ `/trailers/` của web.
 
 ### Build production
 
