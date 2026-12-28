@@ -3,6 +3,7 @@ import { getSeatMap } from '../../api/bookingApi';
 import { matchesScreening, verifyCallOffer } from '../../utils/assistantHelper';
 import { refreshSeats } from '../../utils/seatRefresh';
 import { changeSeats, seatFacts, seatOffer, selectionIssue } from '../../services/voice/seatSelection';
+import { nextCallView } from '../../services/voice/seatView';
 import useLiveSeats from './useLiveSeats';
 
 const changed = 'Giá hoặc vị trí đã thay đổi. Bạn chọn lại ghế nhé.';
@@ -44,7 +45,7 @@ const useCallSeats = (paused) => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    update({ visible: true, loading: true, source, offer: source, selected: [] });
+    update({ visible: true, loading: true, source, offer: source, selected: [], noWebGL: Boolean(before?.noWebGL) });
     try {
       const map = await getSeatMap(source.showtimeId, controller.signal);
       if (controller.signal.aborted) return;
@@ -72,7 +73,7 @@ const useCallSeats = (paused) => {
     const diff = refreshSeats(active.map, map, active.selected);
     if (!diff) return;
     const lost = diff.layout || (active.selected.length && !diff.selection.length);
-    update(selection(active, map, diff.selection, lost ? changed : active.notice));
+    update(selection(diff.layout ? { ...active, view: null } : active, map, diff.selection, lost ? changed : active.notice));
   }, offline => {
     if (current.current?.map) update({ ...current.current, offline });
   });
@@ -80,19 +81,26 @@ const useCallSeats = (paused) => {
   const edit = useCallback((action, labels = []) => {
     const active = current.current;
     if (!active?.map || !active.visible) return { status: 'unavailable' };
-    const { selected, error, inspect } = changeSeats(active, action, labels);
+    const { selected, error, inspect, view } = changeSeats(active, action, labels);
+    if (action === 'show' && inspect) return seatFacts(update({ ...active, view: null }));
     if (inspect) return seatFacts(active, inspect);
+    if (view) return seatFacts(update({ ...active, view, notice: '' }));
     if (error) {
       update({ ...active, notice: error });
       return { ...seatFacts(active), error };
     }
     return seatFacts(update(selection(active, active.map, selected)));
   }, [update]);
+  const setView = useCallback((map, view, noWebGL = false) => {
+    const next = nextCallView(current.current, map, view, noWebGL, paused);
+    if (next) update(next);
+  }, [paused, update]);
+
   const tap = seat => {
     if (!room?.map || room !== current.current || paused) return;
     edit(room.selected.includes(seat) ? 'remove' : 'add', [seat.TenGhe]);
   };
-  return { room, read, clear, hide, open, edit, tap };
+  return { room, read, clear, hide, open, edit, tap, setView };
 };
 
 export default useCallSeats;

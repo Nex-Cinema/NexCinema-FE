@@ -18,7 +18,18 @@ export function youtubeId(raw) {
   }
 }
 
-export const getYoutubeEmbedUrl = raw => {
+export const getYoutubeEmbedUrl = (raw, privacyEnhanced = true) => {
   const id = youtubeId(raw);
-  return id ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1` : '';
+  const host = privacyEnhanced ? 'www.youtube-nocookie.com' : 'www.youtube.com';
+  return id ? `https://${host}/embed/${id}?autoplay=1` : '';
 };
+
+// Only create the iframe once the screen is in view. In a call the SDK must
+// mute before playback starts, so do not let the iframe auto-start itself.
+export function theatreEmbedUrl(raw, origin, privacy = false, muted = false) {
+  const id = youtubeId(raw);
+  if (!id) return '';
+  const url = new URL(getYoutubeEmbedUrl(raw, privacy));
+  url.search = new URLSearchParams({ enablejsapi: '1', playsinline: '1', controls: '0', autoplay: muted ? '0' : '1', origin });
+  return url.href;
+}

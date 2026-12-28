@@ -1,4 +1,5 @@
 import axiosClient from './axiosClient';
+import { withSeatMapDimensions } from '../utils/seatMap3DHelper';
 
 /**
  * Lấy sơ đồ ghế của một suất chiếu.
@@ -12,7 +13,7 @@ export const getSeatMap = (maSuatChieu, signal, after) => {
     signal,
     params: Number.isInteger(after) ? { after } : undefined,
     timeout: Number.isInteger(after) ? 26000 : 10000,
-  });
+  }).then(withSeatMapDimensions);
 };
 
 /**

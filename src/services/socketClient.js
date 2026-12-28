@@ -1,22 +1,26 @@
 import { io } from 'socket.io-client';
 
-const DEFAULT_API_URL = 'http://localhost:5000/api/v1';
+// The private 3D preview uses same-origin seat polling, including on mobile.
+// A missing/invalid socket setting must not point it at the visitor's machine.
+const DEFAULT_ORIGIN = import.meta.env.VITE_HOSTED_PREVIEW === 'true'
+  ? globalThis.location?.origin
+  : 'http://localhost:5000';
 
 /**
  * Suy ra URL gốc của Socket.IO server từ VITE_SOCKET_URL hoặc VITE_API_URL.
  */
 export const resolveSocketServerUrl = (
   socketUrl = import.meta.env.VITE_SOCKET_URL,
-  apiUrl = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || DEFAULT_API_URL,
+  apiUrl = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || DEFAULT_ORIGIN,
 ) => {
   if (socketUrl && typeof socketUrl === 'string' && socketUrl.trim()) {
     return socketUrl.trim().replace(/\/+$/, '');
   }
   try {
-    const parsed = new URL(apiUrl, typeof window !== 'undefined' ? window.location.origin : DEFAULT_API_URL);
+    const parsed = new URL(apiUrl, globalThis.location?.origin || DEFAULT_ORIGIN);
     return parsed.origin;
   } catch {
-    return 'http://localhost:5000';
+    return DEFAULT_ORIGIN;
   }
 };
 

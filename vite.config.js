@@ -32,6 +32,7 @@ export default defineConfig(({ command, mode }) => {
   const port = Number(loadEnv(mode, '.', 'NEX_API_PROXY_PORT').NEX_API_PROXY_PORT)
   const configure = previewProxy(port)
   const testing = Boolean(process.env.NODE_TEST_CONTEXT)
+  const privateBuild = command === 'build' && loadEnv(mode, '.', 'VITE_HOSTED_PREVIEW').VITE_HOSTED_PREVIEW === 'true'
   const proxy = Number.isInteger(port) && port > 0 && port <= 65535
     ? {
       '/api': { target: `http://127.0.0.1:${port}`, changeOrigin: true, configure },
@@ -40,13 +41,34 @@ export default defineConfig(({ command, mode }) => {
     : undefined
   return {
     // The optional, untracked films directory is served by Vite dev only.
-    define: { 'import.meta.env.NEX_DEMO_ARTWORK': command === 'serve' && existsSync('films/SOURCES.md') },
+    define: {
+      'import.meta.env.NEX_DEMO_ARTWORK': command === 'serve' && existsSync('films/SOURCES.md'),
+      // The private preview only serves the allowlisted HTML/JS/CSS bundle.
+      // Normal builds stream the stable URL from public/ with byte ranges.
+      'import.meta.env.NEX_INLINE_PROJECTION': JSON.stringify(privateBuild
+        ? 'data:video/mp4;base64,' + readFileSync(new URL('./public/trailers/nex-orbit.mp4', import.meta.url)).toString('base64')
+        : ''),
+    },
     // Editing test cases or notes must not reload a live microphone session.
     server: { proxy, watch: testing ? null : { ignored: ['**/docs/**', '**/tests/**'] } },
     preview: { proxy },
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
+    },
+    // Keep both vendor chunks behind the existing lazy 3D import. Changes
+    // to seating or controls can reuse the cached engine and WebGL renderer.
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'three-core', test: /\/three\/build\/three\.core\.js$/ },
+              { name: 'three-webgl', test: /\/three\/build\/three\.module\.js$/ },
+            ],
+          },
+        },
       },
     },
     content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],

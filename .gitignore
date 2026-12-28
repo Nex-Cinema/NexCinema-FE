@@ -35,3 +35,7 @@ dist-ssr
 # Optional development artwork. Files here must never enter the production public directory.
 /films/
 /public/films/
+
+# Film files are deployed separately. Only the original sample ships in Git.
+/public/trailers/*
+!/public/trailers/nex-orbit.mp4

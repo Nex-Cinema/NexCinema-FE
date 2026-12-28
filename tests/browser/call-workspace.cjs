@@ -30,6 +30,32 @@ async function test(browser) {
   await ctx.route('**/*', async route => {
     const req = route.request();
     const url = new URL(req.url());
+    if (url.href === 'https://www.youtube.com/iframe_api') return route.fulfill({
+      contentType: 'text/javascript',
+      body: `window.YT = {Player: class {
+        constructor(frame, {events}) {
+          this.frame = frame;
+          this.events = events;
+          setTimeout(() => events.onReady({target:this}), 0);
+        }
+        mute() { this.frame.dataset.muted = 'true'; }
+        getDuration() { return 150; }
+        getCurrentTime() { return Number(this.frame.dataset.time || 0); }
+        seekTo(time, allowSeekAhead) {
+          if (!allowSeekAhead) throw new Error('Cannot seek beyond the buffer');
+          this.frame.dataset.time = String(time);
+        }
+        playVideo() {
+          if (!this.frame.dataset.muted) throw new Error('unmuted playback in a call');
+          this.events.onStateChange({data:1});
+        }
+        pauseVideo() { this.events.onStateChange({data:2}); }
+        destroy() { this.frame.remove(); }
+      }}; window.onYouTubeIframeAPIReady();`,
+    });
+    if (url.origin === 'https://www.youtube.com' && url.pathname.startsWith('/embed/')) {
+      return route.fulfill({ contentType:'text/html', body:'<!doctype html><html lang="vi"><title>Trailer</title></html>' });
+    }
     if (url.origin !== host.origin && url.protocol.startsWith('http')) return route.abort();
     const path = url.pathname.replace(/^\/api\/v1/, '');
     const ok = data => route.fulfill({ json: { success: true, data } });
@@ -39,6 +65,8 @@ async function test(browser) {
     if (path.match(/^\/suat-chieu\/[^/]+\/ghe$/)) {
       const reply = await route.fetch({ url: url.origin + url.pathname });
       const map = (await reply.json()).data;
+      // Keep this YouTube fallback fixture independent of local MP4 imports.
+      if (process.env.TEST_3D === '1') map.Phim.Trailer3D = null;
       if (active?.MaSuatChieu === map.SuatChieu.MaSuatChieu) {
         for (const s of map.Ghe) if (active.ids.includes(s.MaGheSuatChieu)) {
           s.TrangThai = 'DANG_GIU';
@@ -171,6 +199,105 @@ async function test(browser) {
     assert.deepEqual(await labels(), facts.offers[0].seats);
     await connected();
     await audit(p, 'companion-map');
+    if (process.env.TEST_3D === '1') {
+      const room = p.locator('.room-theatre .auditorium');
+      const idle = () => p.locator('.room-theatre .auditorium[data-ready=true] .aud-stage:not([data-moving])').waitFor({ timeout:12000 });
+      const draft = await labels();
+      await p.evaluate(() => { hardware.originalTrack = hardware.outgoing; });
+      await talk('So góc nhìn từ D3 và E4 cho mình.');
+      const comparison = await select('preview', ['D3', 'E4']);
+      assert.equal(comparison.preview.seat, 'D3');
+      assert.equal(comparison.preview.comparison.length, 2);
+      assert(comparison.preview.comparison[0].screenAngleDeg > comparison.preview.comparison[1].screenAngleDeg);
+      assert.deepEqual(comparison.selected.map(s=>s.seat), draft);
+      await idle();
+      await room.locator('.aud-projection iframe[data-muted="true"]').waitFor({ timeout:12000 });
+      await p.evaluate(() => {
+        hardware.viewer = document.querySelector('.aud-stage canvas');
+        hardware.screen = document.querySelector('.aud-projection iframe');
+      });
+      assert.equal(await p.evaluate(() => new URL(hardware.screen.src).pathname), '/embed/YoHD9XEInc0');
+      assert.equal(await room.locator('video').count(), 0);
+      const film = room.locator('.aud-film-youtube');
+      await film.getByRole('button', { name: 'Tạm dừng trailer' }).click();
+      const scrubber = room.getByRole('slider', { name: 'Tua video' });
+      assert.equal(await scrubber.count(), 0);
+      await film.getByRole('button', { name: 'Tua video' }).click();
+      await scrubber.click();
+      assert(Math.abs(await p.evaluate(() => Number(hardware.screen.dataset.time)) - 75) < 1);
+      await scrubber.press('Escape');
+      assert.equal(await scrubber.count(), 0);
+      assert.equal(await room.getAttribute('data-view'), 'seat');
+      await film.getByRole('button', { name: 'Phát trailer' }).click();
+      await film.getByRole('button', { name: 'Tạm dừng trailer' }).waitFor();
+      assert.equal(await button('Bật tiếng trailer').count(), 0);
+      assert.equal(await p.evaluate(() => new URL(hardware.screen.src).searchParams.get('autoplay')), '0');
+      await visual('theatre-phone');
+      await audit(p, 'theatre-phone');
+      for (const [width,height] of [[320,568],[375,812],[430,932],[568,320],[844,390],[920,640],[390,844]]) {
+        await p.setViewportSize({width,height});
+        await visual('theatre-' + width);
+        const reachable = await p.evaluate(() => ['.aud-action', '.mini-call .call-end', '.room-view-toggle'].every(selector => {
+          const control = document.querySelector(selector);
+          if (!control) return false;
+          const r = control.getBoundingClientRect();
+          return control.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }));
+        assert(reachable, 'Camera and call controls must remain reachable at ' + width);
+      }
+      await p.locator('.room-view-compare button').last().click();
+      await idle();
+      assert.match(await room.locator('.aud-seek strong').innerText(), /E4/);
+      assert.equal((await select('inspect')).preview.seat, 'E4');
+      assert(await button('Chốt suất này').isDisabled());
+      await talk('Đặt đi');
+      assert.equal((await hold()).status, 'preview_only');
+      assert.equal(writes.length,0);
+      await talk('Thử sang trái một ghế');
+      assert.equal((await select('view_left')).preview.seat, 'E3');
+      await idle();
+      assert(await p.evaluate(() => hardware.screen === document.querySelector('.aud-projection iframe')
+        && hardware.screen.dataset.muted === 'true'));
+      assert.match(await room.locator('.aud-seek strong').innerText(), /E3/);
+      assert.equal((await select('lights_off')).preview.lights, 'dim');
+      await idle();
+      assert.equal(await room.getAttribute('data-dim'), 'true');
+      assert.equal((await select('audience_off')).preview.simulatedAudience, false);
+      await click('Bật đèn rạp');
+      assert.equal((await select('inspect')).preview.lights, 'on');
+      await click('Mô phỏng khán giả');
+      await p.setViewportSize({ width: 1360, height: 900 });
+      await visual('theatre-wide');
+      await audit(p, 'theatre-wide');
+      await select('overview');
+      await idle();
+      assert.equal(await room.getAttribute('data-view'), 'center');
+      await visual('theatre-overview');
+      await select('preview', ['C3']);
+      await idle();
+      assert(await button('Chốt suất này').isEnabled());
+      assert.equal(writes.length,0);
+      assert(await p.evaluate(() => hardware.outgoing === hardware.originalTrack &&
+        hardware.viewer === document.querySelector('.aud-stage canvas')));
+      await connected();
+      await select('show');
+      await p.locator('.seat-grid').waitFor();
+      assert(await p.evaluate(() => !hardware.screen.isConnected));
+      assert.deepEqual(await labels(),draft);
+      await click('Xem góc nhìn 3D');
+      await idle();
+      await click('Về sơ đồ 2D');
+      await click('Xem góc nhìn 3D');
+      await idle();
+      await p.locator('.aud-stage canvas').evaluate(canvas =>
+        canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+      await p.locator('.seat-grid').waitFor();
+      assert.deepEqual(await labels(), draft);
+      assert.equal(await button('Xem góc nhìn 3D').count(), 0);
+      await p.setViewportSize({ width:390, height:844 });
+      await connected();
+      console.log('PASS independent 3D view, comparison, hold guard, 2D return, persistent microphone and peer');
+    }
     const sizes = [[390, 844], [320, 568], [360, 740], [375, 667], [430, 932], [568, 320], [844, 390], [768, 1024], [920, 600], [1280, 820]];
     for (const [width, height] of sizes) {
       await p.setViewportSize({ width, height });
@@ -193,6 +320,7 @@ async function test(browser) {
     await connected();
     await p.locator('.room-times button').nth(1).click();
     await p.locator('.seat-grid').waitFor();
+    if (process.env.TEST_3D === '1') assert.equal(await button('Xem góc nhìn 3D').count(), 0);
     assert.equal(await p.locator('.room-heading h2').innerText(), facts.offers[1].title);
     await p.locator('.room-times button').nth(0).click();
     await p.locator('.seat-grid').waitFor();
@@ -314,6 +442,9 @@ async function test(browser) {
 }
 
 (async () => {
-  const browser = await playwright[engine].launch({ executablePath: process.env.TEST_BROWSER_PATH || undefined });
+  const browser = await playwright[engine].launch({
+    executablePath: process.env.TEST_BROWSER_PATH || undefined,
+    ...(process.env.TEST_3D === '1' && engine === 'chromium' && { args: ['--enable-unsafe-swiftshader'] }),
+  });
   try { await test(browser); } finally { await browser.close(); }
 })().catch(error => { console.error(error.stack); process.exitCode = 1; });

@@ -12,6 +12,7 @@ const mapMovie = (m) => ({
   GioiHanTuoi: m.GioiHanTuoi || 'P',
   NoiDung: m.NoiDung || '',
   Trailer: m.Trailer || '',
+  Trailer3D: m.Trailer3D || '',
   HinhAnh: m.HinhAnh || '',
   KhaDung: m.KhaDung ? 1 : 0,
   NgayTao: m.NgayTao ? new Date(m.NgayTao).toISOString().replace('T', ' ').substring(0, 19) : null,
@@ -38,6 +39,7 @@ const movieService = {
       GioiHanTuoi: movie.GioiHanTuoi,
       NoiDung: movie.NoiDung || null,
       Trailer: movie.Trailer,
+      Trailer3D: movie.Trailer3D?.trim() || null,
       HinhAnh: movie.HinhAnh || null,
       KhaDung: movie.KhaDung !== undefined ? movie.KhaDung === 1 : true,
     };
@@ -57,6 +59,7 @@ const movieService = {
       ...(updates.GioiHanTuoi !== undefined && { GioiHanTuoi: updates.GioiHanTuoi }),
       ...(updates.NoiDung !== undefined && { NoiDung: updates.NoiDung || null }),
       ...(updates.Trailer !== undefined && { Trailer: updates.Trailer }),
+      ...(updates.Trailer3D !== undefined && { Trailer3D: updates.Trailer3D?.trim() || null }),
       ...(updates.HinhAnh !== undefined && { HinhAnh: updates.HinhAnh || null }),
       ...(updates.KhaDung !== undefined && { KhaDung: updates.KhaDung === 1 }),
     };

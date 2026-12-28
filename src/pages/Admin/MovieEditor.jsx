@@ -7,8 +7,9 @@ import MovieModal from '../../components/Admin/Movies/MovieModal';
 import movieService from '../../services/admin/movieService';
 import { showSuccess } from '../../utils/toastHelper';
 import { sanitizeRichText } from '../../utils/richText';
+import { projectionSource } from '../../utils/projection';
 
-const emptyMovie = { TenPhim: '', ThoiLuong: 120, TheLoai: '', NgayKhoiChieu: '', NgayKetThuc: '', DaoDien: '', DienVien: '', GioiHanTuoi: 'P', NoiDung: '', Trailer: '', HinhAnh: '', KhaDung: 1 };
+const emptyMovie = { TenPhim: '', ThoiLuong: 120, TheLoai: '', NgayKhoiChieu: '', NgayKetThuc: '', DaoDien: '', DienVien: '', GioiHanTuoi: 'P', NoiDung: '', Trailer: '', Trailer3D: '', HinhAnh: '', KhaDung: 1 };
 
 export default function MovieEditor() {
   const { id } = useParams();
@@ -39,6 +40,11 @@ function MovieEditorForm({ id }) {
   const submit = async (event) => {
     event.preventDefault();
     if (submitting.current) return;
+    if (form.Trailer3D?.trim() && !projectionSource(form.Trailer3D)) {
+      setErrors({ Trailer3D: 'Dùng link HTTPS trực tiếp tới tệp MP4, WebM hoặc /trailers/ten-phim.mp4.' });
+      event.currentTarget.elements.namedItem('Trailer3D')?.focus();
+      return;
+    }
     if (form.NgayKetThuc && form.NgayKetThuc < form.NgayKhoiChieu) {
       setErrors({ submit: 'Ngày kết thúc phải từ ngày khởi chiếu trở đi.' });
       return;

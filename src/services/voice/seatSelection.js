@@ -1,10 +1,11 @@
+import { changeView, previewConflict, viewActions, viewFacts } from './seatView.js';
 import { seatOrder } from '../../utils/checkout.js';
 import { compareRows, getSeatColumn as col, getSeatRow as row } from '../../utils/seatMapHelper.js';
 import { findSingleSeatGapViolations, getSelectedCapacity as capacity, MAX_CAPACITY_PER_BOOKING } from '../../utils/seatSelectionRules.js';
 
 const width = seat => Number(seat.DoRongCot) || 1;
 const end = seat => col(seat) + width(seat) - 1;
-const usable = seat => seat?.TrangThai === 'TRONG' && Boolean(seat.MaGheSuatChieu)
+const usable = seat => seat?.TrangThai === 'TRONG' && seat.KhaDung !== false && seat.KhaDung !== 0 && Boolean(seat.MaGheSuatChieu)
   && Number.isSafeInteger(seat.GiaVeTinhToan) && seat.GiaVeTinhToan >= 0 && seat.SucChua > 0;
 const available = map => map.Ghe.filter(usable);
 const sameChair = (a, b) => a.MaGheSuatChieu === b.MaGheSuatChieu;
@@ -81,11 +82,13 @@ const moved = (map, selection, direction) => {
   if (capacity(seats) === capacity(selection) && seats.every(s => s.SucChua === 1 || selection.some(t => t.SucChua === 2))) return seats;
 };
 
-export const seatActions = ['show', 'inspect', 'replace', 'add', 'remove', 'clear', 'restore', 'center', 'left', 'right', 'forward', 'back'];
+export const seatActions = ['show', 'inspect', 'replace', 'add', 'remove', 'clear', 'restore', 'center', 'left', 'right', 'forward', 'back', ...viewActions];
 
 export const validSeatAction = args => {
   if (!args || !seatActions.includes(args.action) || !Array.isArray(args.labels) || args.labels.length > 8
     || Object.keys(args).some(k => k !== 'action' && k !== 'labels')) return false;
+  if (args.action === 'preview') return args.labels.length <= 2 &&
+    args.labels.every(label => typeof label === 'string' && label.length <= 20 && label.trim());
   const named = ['replace', 'add', 'remove'].includes(args.action);
   return (args.action === 'inspect' || named === Boolean(args.labels.length))
     && args.labels.every(s => typeof s === 'string' && s.length <= 20 && s.trim());
@@ -94,6 +97,7 @@ export const validSeatAction = args => {
 export const changeSeats = (room, action, labels = []) => {
   const { map, selected, source } = room;
   if (!map || !validSeatAction({ action, labels })) return { error: 'Chưa rõ bạn muốn chọn ghế nào.' };
+  if (viewActions.includes(action)) return changeView(room, action, labels);
   let picks = labels.map(label => resolveLabel(map, label));
   if (picks.some(s => !s)) return { error: 'Không tìm thấy vị trí đó trên sơ đồ.' };
   picks = distinct(picks);
@@ -126,6 +130,7 @@ const position = (seat, map) => {
 export const seatFacts = (room, inspect = []) => {
   const { offer, selected, map } = room;
   if (!map) return { status: 'unavailable' };
+  const preview = viewFacts(room);
   const describe = s => ({
     seat: s.TenGhe, position: position(s, map), type: s.TenLoaiGhe, capacity: s.SucChua,
     available: usable(s), ...(usable(s) && { priceVND: s.GiaVeTinhToan }),
@@ -134,6 +139,8 @@ export const seatFacts = (room, inspect = []) => {
     status: 'seating', title: offer.movie.title, date: offer.date, time: offer.time, room: offer.room,
     selected: selected.map(describe), partySize: capacity(selected), totalVND: offer.total,
     ...(inspect.length && { inspected: inspect.map(describe) }),
+    ...(preview && { preview }),
+    ...(room.noWebGL && { previewUnavailable: true }),
     ...(room.issue && { issue: room.issue }), ...(room.offline && { offline: true }),
   };
 };
@@ -141,7 +148,7 @@ export const seatFacts = (room, inspect = []) => {
 // Evidence comes only from a finalized transcript of this live turn, never
 // from tool arguments, chat, an earlier phrase or the assistant's own speech.
 export const explicitHold = (transcript, room) => {
-  if (typeof transcript !== 'string' || !room?.offer?.seats.length || /[?？]/.test(transcript)) return false;
+  if (previewConflict(room) || typeof transcript !== 'string' || !room?.offer?.seats.length || /[?？]/.test(transcript)) return false;
   const text = transcript.toLowerCase().normalize('NFC').replace(/^đúng rồi[,.! ]+/u, '')
     .normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')
     .replace(/[^a-z0-9]+/g, ' ').trim();
