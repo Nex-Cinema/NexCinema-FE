@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Clapperboard,
   LoaderCircle,
@@ -29,6 +29,14 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
   const playing = state === 'playing' || state === 'loading';
   const name = source ? 'Trailer' : 'Phim mẫu';
 
+  // A database may be restored before its media volume. Keep the original
+  // trailer available without changing the screening, seat draft or call.
+  const missingImport = useEffectEvent(() => {
+    if (/^\/trailers\/nex-(?:[\w-]{11}|movie-[\w-]{1,36})\.mp4$/.test(source) && getYoutubeEmbedUrl(trailer)) {
+      onYouTube();
+    }
+  });
+
   useEffect(() => {
     const video = media.current;
     let wanted = Boolean(source) || (!reduced() && !navigator.connection?.saveData);
@@ -45,6 +53,7 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
       wanted = false;
       video.pause();
       setState('error');
+      if (video.error && !video.played.length) missingImport();
     };
     const loading = () => {
       clearTimeout(timeout);

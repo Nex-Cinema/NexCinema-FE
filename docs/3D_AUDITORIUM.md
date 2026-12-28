@@ -30,6 +30,12 @@ Dùng Tab để vào bản đồ, phím mũi tên để di chuyển, phím cách
 
 Chọn **Tắt đèn rạp** để tắt đèn tường và trần, giảm ánh hắt lên ghế, đồng thời làm tối trang chọn ghế. Đèn bậc thang và biển thoát hiểm vẫn sáng nhẹ. Độ sáng của màn chiếu giữ nguyên. Chọn **Bật đèn rạp** để khôi phục ánh sáng. Với MP4 hoặc WebM, nút máy chiếu điều khiển ánh sáng hắt theo từng khung hình. Với YouTube, ánh sáng phòng dựa trên ảnh phim. Khi gọi Nex AI, trailer khởi động ở chế độ tắt tiếng. Trình phát không gửi video hay âm thanh vào cuộc gọi và không cần thêm công cụ cho Nex AI.
 
+### Nhập MP4 và chuyển máy
+
+Trong repo backend, chạy `npm run trailers -- init`, điền nguồn video được phép dùng vào `storage/trailer-sources.json`, rồi chạy `npm run trailers -- import`. Script dùng FFmpeg và ghi MP4 vào `public/trailers/` của giao diện khi hai repo nằm cạnh nhau. Tệp phim không nằm trong Git. Đưa thư mục này lên máy chủ trước khi build hoặc gắn nó tại `/trailers/` của máy chủ tĩnh. Giữ lại `nex-orbit.mp4` cho bản mẫu.
+
+Khi chuyển máy, chép cả thư mục và chạy `npm run trailers -- sync` ở backend để ghép lại theo mã video. Nếu chưa chép xong, rạp có thể phát đường dẫn YouTube gốc khi tải MP4 thất bại.
+
 ### Cấu hình phim thật
 
 1. Chạy migration `20261227154000_add_auditorium_trailer` của backend trước khi khởi động API mới. Cột mới cho phép NULL. Giữ nguyên dữ liệu khi nâng cấp.
