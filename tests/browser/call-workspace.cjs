@@ -30,6 +30,26 @@ async function test(browser) {
   await ctx.route('**/*', async route => {
     const req = route.request();
     const url = new URL(req.url());
+    if (url.href === 'https://www.youtube.com/iframe_api') return route.fulfill({
+      contentType: 'text/javascript',
+      body: `window.YT = {Player: class {
+        constructor(frame, {events}) {
+          this.frame = frame;
+          this.events = events;
+          setTimeout(() => events.onReady({target:this}), 0);
+        }
+        mute() { this.frame.dataset.muted = 'true'; }
+        playVideo() {
+          if (!this.frame.dataset.muted) throw new Error('unmuted playback in a call');
+          this.events.onStateChange({data:1});
+        }
+        pauseVideo() { this.events.onStateChange({data:2}); }
+        destroy() { this.frame.remove(); }
+      }}; window.onYouTubeIframeAPIReady();`,
+    });
+    if (url.origin === 'https://www.youtube.com' && url.pathname.startsWith('/embed/')) {
+      return route.fulfill({ contentType:'text/html', body:'<!doctype html><html lang="vi"><title>Trailer</title></html>' });
+    }
     if (url.origin !== host.origin && url.protocol.startsWith('http')) return route.abort();
     const path = url.pathname.replace(/^\/api\/v1/, '');
     const ok = data => route.fulfill({ json: { success: true, data } });
@@ -183,11 +203,13 @@ async function test(browser) {
       assert(comparison.preview.comparison[0].screenAngleDeg > comparison.preview.comparison[1].screenAngleDeg);
       assert.deepEqual(comparison.selected.map(s=>s.seat), draft);
       await idle();
+      await room.locator('.aud-projection iframe[data-muted="true"]').waitFor({ timeout:12000 });
       await p.evaluate(() => {
         hardware.viewer = document.querySelector('.aud-stage canvas');
-        hardware.screen = document.querySelector('.aud-film video');
+        hardware.screen = document.querySelector('.aud-projection iframe');
       });
-      await p.waitForFunction(() => hardware.screen?.muted && hardware.screen.currentTime > 0);
+      assert.equal(await p.evaluate(() => new URL(hardware.screen.src).pathname), '/embed/YoHD9XEInc0');
+      assert.equal(await room.locator('video').count(), 0);
       assert.equal(await button('Bật tiếng trailer').count(), 0);
       await visual('theatre-phone');
       await audit(p, 'theatre-phone');
@@ -213,8 +235,8 @@ async function test(browser) {
       await talk('Thử sang trái một ghế');
       assert.equal((await select('view_left')).preview.seat, 'E3');
       await idle();
-      assert(await p.evaluate(() => hardware.screen === document.querySelector('.aud-film video')
-        && hardware.screen.muted && !hardware.screen.paused));
+      assert(await p.evaluate(() => hardware.screen === document.querySelector('.aud-projection iframe')
+        && hardware.screen.dataset.muted === 'true'));
       assert.match(await room.locator('.aud-seek strong').innerText(), /E3/);
       assert.equal((await select('lights_off')).preview.lights, 'dim');
       assert.equal((await select('audience_off')).preview.simulatedAudience, false);
@@ -237,7 +259,7 @@ async function test(browser) {
       await connected();
       await select('show');
       await p.locator('.seat-grid').waitFor();
-      assert(await p.evaluate(() => hardware.screen.paused && !hardware.screen.getAttribute('src')));
+      assert(await p.evaluate(() => !hardware.screen.isConnected));
       assert.deepEqual(await labels(),draft);
       await click('Xem góc nhìn 3D');
       await idle();

@@ -9,7 +9,6 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import TrailerModal from '../Client/TrailerModal';
 import { sampleProjection } from '../../utils/projection';
 import { getYoutubeEmbedUrl } from '../../utils/video';
 
@@ -19,14 +18,13 @@ const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matc
 
 // The keyed player owns one decoder for the lifetime of a screening. Camera moves,
 // polling and price updates must not change its source or recreate the element.
-export default function AuditoriumFilm({ viewer, source, trailer, embedded }) {
+export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYouTube }) {
   const media = useRef(null);
   const progress = useRef(null);
   const command = useRef(null);
   const [state, setState] = useState('idle');
   const [bounce, setBounce] = useState(() => !reduced());
   const [sound, setSound] = useState(false);
-  const [external, setExternal] = useState(false);
   const embed = !embedded && getYoutubeEmbedUrl(trailer);
   const playing = state === 'playing' || state === 'loading';
   const name = source ? 'Trailer' : 'Phim mẫu';
@@ -206,14 +204,13 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded }) {
           aria-label="Xem trailer trên YouTube"
           onClick={() => {
             command.current?.(false);
-            setExternal(true);
+            onYouTube();
           }}
         >
           <Clapperboard size={16} />
           <span>YouTube</span>
         </button>
       )}
-      {external && embed && <TrailerModal embedUrl={embed} onClose={() => setExternal(false)} />}
     </div>
   );
 }

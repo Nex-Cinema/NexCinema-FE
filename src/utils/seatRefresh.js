@@ -14,7 +14,8 @@ export const refreshSeats = (current, next, selected) => {
     });
   if (changedLayout) return { layout: true, selection: [] };
 
-  const changed = current.Ghe.some((seat, i) => seat.TrangThai !== next.Ghe[i].TrangThai
+  const changed = current.Phim.Trailer !== next.Phim.Trailer || current.Phim.Trailer3D !== next.Phim.Trailer3D
+    || current.Ghe.some((seat, i) => seat.TrangThai !== next.Ghe[i].TrangThai
     || seat.GiaVeTinhToan !== next.Ghe[i].GiaVeTinhToan);
   if (!changed) return null;
   const fresh = new Map(next.Ghe.map(seat => [seat.MaGheSuatChieu, seat]));

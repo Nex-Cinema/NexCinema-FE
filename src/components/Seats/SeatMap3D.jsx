@@ -28,7 +28,9 @@ import { buildSeatMap3DLayout, getSeatPovCamera, defaultSeatView, seatViewPositi
 import { adjacentSeat } from '../../utils/seatNavigation';
 import { formatVND } from '../../utils/formatHelper';
 import AuditoriumFilm from './AuditoriumFilm';
+import YouTubeProjection from './YouTubeProjection';
 import { projectionFor } from '../../utils/projection';
+import { youtubeId } from '../../utils/video';
 import { createViewer } from './theatre/viewer';
 import '../../styles/auditorium.css';
 
@@ -136,6 +138,9 @@ function Auditorium({
   cameraView, onViewChange, embedded = false, film, movie, projectFilm = true,
 }) {
   const { source, trailer } = projectionFor(film, movie);
+  const [requestedPlayer, setRequestedPlayer] = useState('');
+  const youtube = projectFilm && youtubeId(trailer) && (!source || requestedPlayer === trailer);
+  const projection = useRef(null);
   const stage = useRef(null);
   const wrapper = useRef(null);
   const viewer = useRef(null);
@@ -239,6 +244,13 @@ function Auditorium({
     changeView({ label: null, preset: next, compare: [] });
     hover(null);
   };
+  const refocusScreen = () => {
+    const height = stage.current.clientHeight;
+    if (!expanded && height < 214) toggle();
+    if (eye) viewer.current?.viewFrom(eye);
+    else if (height < 480) sit(activeIndex);
+    else overview('center');
+  };
   const escape = useEffectEvent(() => {
     if (eye) overview(preset || 'center');
     else if (full) toggle();
@@ -307,7 +319,7 @@ function Auditorium({
     <section
       ref={wrapper}
       aria-label="Phòng chiếu 3D"
-      className={`auditorium${full ? ' auditorium--expanded' : ''}${eye ? ' is-seated' : ''}${!labels ? ' no-numbers' : ''}`}
+      className={`auditorium${full ? ' auditorium--expanded' : ''}${eye ? ' is-seated' : ''}${!labels ? ' no-numbers' : ''}${youtube ? ' has-youtube' : ''}`}
       data-ready={ready}
       data-view={eye ? 'seat' : preset || 'orbit'}
       onKeyDown={navigate}
@@ -322,6 +334,7 @@ function Auditorium({
         >
           <Markers layout={layout} selected={selected} current={active.id} choose={choose} focus={focus} />
         </div>
+        {youtube && <div className="aud-projection" ref={projection} hidden />}
         <div className="aud-peek" aria-hidden="true">
           <canvas width="420" height="222" />
           {hoverLabel && (
@@ -374,7 +387,7 @@ function Auditorium({
               active={dim}
               onClick={() => changeView({ dim: !dim })}
             />
-            {!embedded && <Control
+            {(!embedded || expanded) && <Control
               icon={expanded ? Minimize2 : Maximize2}
               label={expanded ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
               onClick={toggle}
@@ -396,9 +409,16 @@ function Auditorium({
         )}
       </div>
 
-      {projectFilm && (ready
-        ? <AuditoriumFilm key={source} viewer={viewer} source={source} trailer={trailer} embedded={embedded} />
-        : <div className="aud-film" aria-hidden="true" />)}
+      {projectFilm && !ready && <div className="aud-film" aria-hidden="true" />}
+      {ready && projectFilm && (youtube ? (
+        <YouTubeProjection key={trailer} viewer={viewer} screen={projection} trailer={trailer}
+          title={film?.TenPhim || movie?.title} embedded={embedded}
+          refocus={refocusScreen}
+          onDirect={source ? () => setRequestedPlayer('') : null} />
+      ) : (
+        <AuditoriumFilm key={source} viewer={viewer} source={source} trailer={trailer} embedded={embedded}
+          onYouTube={() => setRequestedPlayer(trailer)} />
+      ))}
       <div className="aud-dock">
         {eye ? (
           <>

@@ -113,7 +113,7 @@ export function createProjection(parent, screen, lights, invalidate) {
     parent.add(mesh);
     return mesh;
   };
-  panel(0.2, -0.035, new THREE.MeshBasicMaterial({ color: 0x050507 }));
+  const surround = panel(0.2, -0.035, new THREE.MeshBasicMaterial({ color: 0x050507 }));
   const surface = panel(0, 0, new THREE.MeshBasicMaterial({ map }));
   const movie = videoProjection(surface, screen, lights, invalidate);
   let image;
@@ -141,6 +141,11 @@ export function createProjection(parent, screen, lights, invalidate) {
   return {
     update,
     movie,
+    setPlayerVisible(visible) {
+      // An iframe replaces the image on the front wall, including the old
+      // frame. Do not leave a second copy of the poster behind the player.
+      surface.visible = surround.visible = !visible;
+    },
     dispose() {
       movie.dispose();
       if (image) image.onload = image.onerror = null;

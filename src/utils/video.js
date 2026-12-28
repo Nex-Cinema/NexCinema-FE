@@ -18,7 +18,18 @@ export function youtubeId(raw) {
   }
 }
 
-export const getYoutubeEmbedUrl = raw => {
+export const getYoutubeEmbedUrl = (raw, privacyEnhanced = true) => {
   const id = youtubeId(raw);
-  return id ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1` : '';
+  const host = privacyEnhanced ? 'www.youtube-nocookie.com' : 'www.youtube.com';
+  return id ? `https://${host}/embed/${id}?autoplay=1` : '';
 };
+
+// Let the official player mute before asking for playback. Never navigate an
+// iframe to an arbitrary catalogue value, including when switching films.
+export function theatreEmbedUrl(raw, origin, privacy = false) {
+  const id = youtubeId(raw);
+  if (!id) return '';
+  const url = new URL(getYoutubeEmbedUrl(raw, privacy));
+  url.search = new URLSearchParams({ enablejsapi: '1', playsinline: '1', controls: '1', origin });
+  return url.href;
+}

@@ -7,6 +7,7 @@ import { theatreLights } from './lighting';
 import { createMarkers } from './markers';
 import { buildRoom } from './room';
 import { createProjection } from './screen';
+import { screenFrame } from './screenFrame';
 
 const { clamp, lerp, smootherstep } = THREE.MathUtils;
 const emptySelection = new Set();
@@ -41,6 +42,7 @@ export function createViewer(stage, layout, callbacks) {
     frame = 0,
     disposed = false,
     cameraChanged = true,
+    playerVisible = false,
     visible = true;
   let preset = 'center',
     yaw = 0,
@@ -60,6 +62,7 @@ export function createViewer(stage, layout, callbacks) {
   const lights = theatreLights(layout);
   const room = buildRoom(scene, layout, lights);
   const screen = createProjection(room.front, layout.screen, lights, invalidate);
+  let projectPlayer = null;
   const markers = createMarkers(stage, camera, layout);
   const peek = stage.parentElement.querySelector('.aud-peek');
   const preview = peek.querySelector('canvas');
@@ -97,6 +100,7 @@ export function createViewer(stage, layout, callbacks) {
         renderer.setScissor(0, 0, w / pixelRatio, h / pixelRatio);
         renderer.setViewport(0, 0, w / pixelRatio, h / pixelRatio);
         room.cutaway(view.pos);
+        if (playerVisible) screen.setPlayerVisible(false);
         repaint(byId, emptySelection, null, { id }, audience);
         renderer.render(scene, previewCamera);
         preview
@@ -107,6 +111,7 @@ export function createViewer(stage, layout, callbacks) {
         renderer.setScissorTest(false);
         renderer.setViewport(0, 0, width, height);
         room.cutaway(camera.position);
+        if (playerVisible) screen.setPlayerVisible(true);
         repaint(byId, selected, focus);
         renderer.render(scene, camera);
       }
@@ -171,6 +176,18 @@ export function createViewer(stage, layout, callbacks) {
       if (t >= 1) lighting = null;
     }
     screen.movie.update(renderer);
+    if (projectPlayer && moved) {
+      camera.updateMatrixWorld();
+      const lookingAway = !eye && ['back', 'top'].includes(preset);
+      const placement = lookingAway || !room.front.visible
+        ? null
+        : screenFrame(camera, layout, width, height, !!eye, height < 265);
+      if (placement || !transition) {
+        playerVisible = Boolean(placement);
+        screen.setPlayerVisible(playerVisible);
+        projectPlayer(placement);
+      }
+    }
     renderer.render(scene, camera);
     if (!eye && !transition && moved) markers.project(width, height, selected, focus);
     cameraChanged = false;
@@ -230,6 +247,7 @@ export function createViewer(stage, layout, callbacks) {
     if (!w || !h) return;
     width = w;
     height = h;
+    stage.parentElement.toggleAttribute('data-compact', h < 265);
     cameraChanged = true;
     camera.aspect = w / h;
     const pixelRatio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(2200000 / (w * h)));
@@ -340,6 +358,15 @@ export function createViewer(stage, layout, callbacks) {
       invalidate();
     },
     setScreen: screen.update,
+    setProjector(callback) {
+      projectPlayer = callback;
+      if (!callback) {
+        playerVisible = false;
+        screen.setPlayerVisible(false);
+      }
+      cameraChanged = true;
+      invalidate();
+    },
     setVideo: screen.movie.attach,
     setBounce: screen.movie.setBounce,
     dispose() {

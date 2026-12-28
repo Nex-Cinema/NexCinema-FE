@@ -48,3 +48,11 @@ test('refund buttons follow paid status, actual server deadline, check-in and pr
   const pending = ticketActions(record, [refund('TU_CHOI'), refund('CHO_XU_LY')], until);
   assert(!pending.resubmit && !pending.cancel);
 });
+
+test('refreshing just the trailer updates the screen without clearing the current seats', () => {
+  for (const update of [{ Trailer: 'https://youtu.be/irVNGjRFZGk' }, { Trailer3D: '/trailers/custom.mp4' }]) {
+    const next = { ...map, Phim: { ...map.Phim, ...update } };
+    assert.deepEqual(refreshSeats(map, next, selection), { layout: false, selection });
+    assert.equal(refreshSeats(next, next, selection), null);
+  }
+});

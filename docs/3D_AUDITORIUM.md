@@ -22,18 +22,18 @@ Dùng Tab để vào bản đồ, phím mũi tên để di chuyển, phím cách
 | Nguồn | Hành vi |
 |---|---|
 | `Phim.Trailer3D` | URL trực tiếp tới MP4 hoặc WebM. Video chạy trên màn chiếu cong. |
-| `/trailers/nex-orbit.mp4` | URL dành riêng cho phim mẫu **Quỹ đạo**, được frontend phục vụ từ thư mục `public`. Mỗi phim vẫn giữ đường dẫn YouTube riêng trong `Trailer`. |
-| Chỉ có `Phim.Trailer` là URL YouTube | Màn chiếu phát **Phim mẫu**. Trên trang đặt vé, bấm **YouTube** để tạm dừng phim mẫu và mở trình phát chính thức của phim. |
+| `/trailers/nex-orbit.mp4` | URL dành riêng cho phim mẫu **Quỹ đạo**. Nếu phim có trailer YouTube, rạp ưu tiên trailer. |
+| Chỉ có `Phim.Trailer` là URL YouTube | Trình phát YouTube chính thức nằm trên màn chiếu 3D. Chọn **Đổi trình phát** để thử tên miền nhúng còn lại nếu mạng chặn tên miền mặc định. |
 | Không có video | Phim mẫu **Quỹ đạo** dài 12 giây, không âm thanh, phát lặp. Đây là hoạt cảnh tự dựng dành cho bản xem thử. |
 | Mạng lỗi, sai định dạng, thiếu CORS | Giữ hình tĩnh hoặc khung hình cuối, hiện nút **Thử lại**. Việc chọn ghế không bị chặn. |
 | Trình duyệt chặn phát, tiết kiệm dữ liệu hoặc giảm chuyển động | Người xem có thể bấm **Phát**. Khi giảm chuyển động, ánh sáng động mặc định tắt. |
 
-Nút bóng đèn điều khiển đèn phòng. Nút máy chiếu điều khiển riêng ánh sáng hắt theo video. Khi gọi Nex AI, ứng dụng giữ video ở chế độ tắt tiếng và ẩn nút mở YouTube để tránh phát tiếng vào mic. Các thao tác điều khiển góc nhìn hiện có tiếp tục hoạt động. Trình phát không gửi URL, hình ảnh hay âm thanh vào cuộc gọi và không thêm tool.
+Nút bóng đèn điều khiển đèn phòng. Với MP4 hoặc WebM, nút máy chiếu điều khiển ánh sáng hắt theo từng khung hình. Với YouTube, ánh sáng phòng dựa trên ảnh phim. Khi gọi Nex AI, trailer khởi động ở chế độ tắt tiếng. Trình phát không gửi video hay âm thanh vào cuộc gọi và không cần thêm công cụ cho Nex AI.
 
 ### Cấu hình phim thật
 
 1. Chạy migration `20261227154000_add_auditorium_trailer` của backend trước khi khởi động API mới. Cột mới cho phép NULL. Giữ nguyên dữ liệu khi nâng cấp.
-2. Đặt tệp được phép trình chiếu tại `/trailers/ten-phim.mp4` trên máy chủ giao diện hoặc dùng CDN HTTPS. Trong **Quản trị → Phim → Cập nhật phim**, nhập đường dẫn vào **Trailer trên màn chiếu 3D**. Giữ URL YouTube cho trang chi tiết. Dùng URL công khai, ổn định, không chứa bí mật. Máy chủ API không tải hay chuyển mã video.
+2. Nhập **Trailer YouTube** trong **Quản trị → Phim → Cập nhật phim**. Để trống **Trailer trên màn chiếu 3D** để dùng YouTube. Nếu có tệp được phép trình chiếu, nhập đường dẫn dạng `/trailers/ten-phim.mp4` hoặc URL CDN HTTPS vào trường này. Máy chủ API không tải hay chuyển mã video.
 3. Với CDN, cho phép origin của giao diện qua [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) và thêm chính xác origin CDN vào [media-src](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/media-src) của trang. Kiểm tra cả phản hồi 200 và 206. Dùng đúng MIME, hỗ trợ [HTTP Range](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests) và ưu tiên MP4 H.264 SDR, `yuv420p`, metadata ở đầu tệp (`faststart`). Máy chủ tĩnh phải phục vụ cả `.glb` và `.mp4` trong thư mục assets của bản build.
 4. Mở lại một suất, xác nhận thanh điều khiển ghi **Trailer**. Để xóa nguồn, xóa nội dung ô và lưu. Nếu link cũ trong `Trailer` là file trực tiếp, trình phát vẫn nhận được nguồn này.
 
@@ -41,7 +41,7 @@ Nút bóng đèn điều khiển đèn phòng. Nút máy chiếu điều khiển
 
 ```text
 Phim → GET /api/v1/suat-chieu/:id/ghe → SeatMap3D
-                                             ├─ YouTube → TrailerModal khi bấm
+                                             ├─ YouTube → YouTubeProjection → iframe theo góc camera
                                              └─ video trực tiếp hoặc mẫu → VideoTexture
                                                                             ├─ màn cong
                                                                             └─ GPU 4 × 2 → ghế, sàn, tường, viền khán giả
@@ -52,7 +52,7 @@ Phim → GET /api/v1/suat-chieu/:id/ghe → SeatMap3D
 - `videoProjection.js` đưa một [VideoTexture](https://threejs.org/docs/pages/VideoTexture.html) vào cả hai lượt vẽ. [requestVideoFrameCallback](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback) báo khung mới ngay cả khi camera đứng yên. Trình duyệt cũ dùng đồng hồ của video khi đang phát. Khung hình được giữ đúng tỉ lệ. Các dải đen không phát sáng.
 - Shader lấy 64 mẫu trong mỗi ô trên lưới 4 × 2. Tính trung bình màu tuyến tính trên GPU, dùng hai [render target](https://threejs.org/docs/pages/RenderTarget.html) luân phiên và làm mượt theo thời gian phim với hằng số 85 ms. Tua hoặc đổi nguồn đặt lại lịch sử. Không đọc pixel video về JavaScript ở mỗi khung hình.
 - `lighting.js` tính đóng góp của mỗi ô theo diện tích, hướng bề mặt và khoảng cách. Đây là xấp xỉ ánh sáng từ nguồn có diện tích. Nó giữ được chênh lệch trái/phải và sáng/tối. Đèn lối đi và biển thoát hiểm độc lập. Không có phép đo quang học của phòng thật hoặc tính che khuất ánh sáng riêng cho từng khán giả.
-- Trình phát [YouTube IFrame](https://developers.google.com/youtube/iframe_api_reference) nằm riêng, giữ kích thước và nút điều khiển theo [quy định nhúng](https://developers.google.com/youtube/terms/required-minimum-functionality). Không trích xuất luồng hoặc lấy mẫu pixel trong iframe.
+- `screenFrame.js` chiếu bốn góc màn hình vào hệ tọa độ của camera rồi đặt [trình phát YouTube](https://developers.google.com/youtube/iframe_api_reference) vào đó. Rạp giữ vùng điều khiển và kích thước theo [quy định nhúng](https://developers.google.com/youtube/terms/required-minimum-functionality). Khi quay ra sau, trình phát tạm dừng. Chọn **Về màn chiếu** để quay lại. Trình duyệt chỉ yêu cầu tự phát khi nhìn thấy hơn nửa trình phát và người dùng cho phép chuyển động, không bật tiết kiệm dữ liệu. Không trích xuất luồng hoặc lấy mẫu pixel trong iframe.
 
 ### Kiểm chứng
 

@@ -18,9 +18,10 @@ const Home = () => {
     <div className="client-page-state px-5 text-center">
       <img alt="" src="/favicon.svg" width="48" height="48" />
       <h1 className="text-2xl font-bold text-(--client-text)">Chưa kết nối được với rạp</h1>
-      <p className="max-w-md">Lịch chiếu và Nex AI đang tạm gián đoạn. Trong lúc chờ, bạn có thể xem thử cách chọn ghế bằng giọng nói.</p>
+      <p className="max-w-md" role="status">Trang sẽ tự kết nối lại. Trong lúc chờ, bạn có thể ngồi thử trong phòng chiếu 3D.</p>
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <button type="button" onClick={reload} className="client-primary-button">Thử lại</button>
+        <button type="button" onClick={reload} disabled={refreshing} className="client-primary-button">Thử lại</button>
+        <a className="client-secondary-button" href="/seat-map-3d">Xem phòng chiếu 3D</a>
         <a className="client-secondary-button" href="/tour">Xem demo 43 giây</a>
       </div>
     </div>

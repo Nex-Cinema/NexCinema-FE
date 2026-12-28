@@ -7,6 +7,7 @@ import {
   buildSeatMap3DLayout, getSeatPovCamera, PRESET_ANGLES, SEAT_3D_DIMENSIONS, withSeatMapDimensions,
 } from '../src/utils/seatMap3DHelper.js';
 import { overviewPose, seatedPose } from '../src/components/Seats/theatre/camera.js';
+import { screenFrame } from '../src/components/Seats/theatre/screenFrame.js';
 
 function room(rows, cols, aisles = {}) {
   const seats = [];
@@ -128,6 +129,35 @@ test('all booking anchors fit each preset across landscape and portrait even in 
             Math.abs(projected.x) < 1 && Math.abs(projected.y) < 1 && projected.z < 1,
             `${rows}x${cols}, ${aspect}, ${name}, ${label} was clipped at ${projected.toArray()}`,
           );
+        }
+      }
+    }
+  }
+});
+
+test('inline trailer fits on mobile, tablet and desktop from the overview and outermost seats', () => {
+  for (const hall of [room(5, 6), room(8, 12)]) {
+    for (const [width, height] of [[282, 435], [352, 435], [800, 505], [1105, 486]]) {
+      const aspect = width / height;
+      const project = (pose, seated) => {
+        const camera = new PerspectiveCamera(pose.fov, aspect, 0.035, 175);
+        camera.position.copy(pose.pos);
+        camera.quaternion.copy(pose.orientation);
+        camera.updateMatrixWorld();
+        const frame = screenFrame(camera, hall, width, height, seated);
+        assert.ok(frame && frame.width >= 200 && frame.height >= 200);
+        assert.ok(frame.width <= width && frame.height <= height);
+        assert.match(frame.transform, /^matrix3d\(/);
+        assert.doesNotMatch(frame.transform, /NaN|Infinity/);
+        assert.equal(screenFrame(camera, hall, 180, height, seated), null);
+        return frame.transform;
+      };
+      const [yaw, elevation] = PRESET_ANGLES.center;
+      const overview = project(overviewPose(hall, aspect, { yaw, elevation, zoom: 1 }), false);
+      for (const row of [hall.rows[0], hall.rows.at(-1)]) {
+        for (const seat of [row.seats[0], row.seats.at(-1)]) {
+          const pose = seatedPose(seat, hall.screen, aspect, { side: 0, tilt: 0, pan: 0, zoom: 1 });
+          assert.notEqual(project(pose, true), overview);
         }
       }
     }

@@ -109,7 +109,7 @@ const MovieModal = ({ isOpen, onClose, editingMovie, formData, errors, onChange,
                   <input type="url" name="Trailer" required placeholder="https://youtube.com/watch?v=..." value={formData.Trailer} onChange={onChange} />
                 </FormField>
                 <FormField label="Trailer trên màn chiếu 3D" className="sm:col-span-2" error={errors?.Trailer3D}
-                  helperText="Dùng tệp MP4 hoặc WebM công khai, cho phép CORS. Để trống để chiếu phim mẫu.">
+                  helperText="Dùng tệp MP4 hoặc WebM công khai, cho phép CORS. Để trống để chiếu trailer YouTube.">
                   <input type="text" name="Trailer3D" inputMode="url" maxLength={2048} spellCheck={false}
                     placeholder="https://cdn.example.com/trailer.mp4" value={formData.Trailer3D ?? ''} onChange={onChange} />
                 </FormField>
