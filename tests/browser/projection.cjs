@@ -1,5 +1,5 @@
 /* Run against /seat-map-3d on a local development or preview server. The
-   silent 4x2 calibration source is injected only in this browser context. */
+   silent calibration source is injected only in this browser context. */
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');

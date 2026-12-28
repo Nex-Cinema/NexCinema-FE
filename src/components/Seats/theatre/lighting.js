@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { projectionColumns, projectionRows } from './projectionGrid.js';
 
 // The room is rebuilt from the seat grid. Analytic light pools keep sconces,
 // steps and the projection in sync without a shadow map per fixture.
@@ -84,7 +85,7 @@ const fragmentShader =
     float peak = max(color.r, max(color.g, color.b));
     float low = min(color.r, min(color.g, color.b));
     // Amplify saturated colors without adding white to the reflected light.
-    return color + (color - low) * (.75 * (peak - low) / max(peak, .02));
+    return color + (color - low) * (.58 * (peak - low) / max(peak, .02));
   }
 
   void main() {
@@ -108,25 +109,31 @@ const fragmentShader =
     // Dark-adapt the room, never the film. Keep a little more reflected
     // colour close to the screen than on the rear wall and back rows.
     float exposure = mix(.065 + .065*falloff, 1., house);
-    // Approximate a finite luminous screen with eight patches. Evaluate
+    // Approximate a finite luminous screen with a grid of patches. Evaluate
     // the projected solid angle and receiver normal in world coordinates.
     vec3 energy = vec3(0.), radiance = vec3(0.);
     vec3 roomWash = vec3(0.);
     vec3 spill = film ? vec3(0.) : projection;
     if (film && bounce) {
-      float patchArea=.5*screenSize.x*screenSize.y;
-      for (int i=0; i<8; i++){
-        vec2 uv=(vec2(float(i%4),float(i/4))+.5)/vec2(4.,2.);
-        vec3 c=projectedLight(texture2D(zones,uv).rgb);
+      const vec2 tileCount = vec2(${projectionColumns}., ${projectionRows}.);
+      const float tileAreaFraction = 1. / (tileCount.x * tileCount.y);
+      float patchArea = 4.*screenSize.x*screenSize.y*tileAreaFraction;
+      for (int i=0; i<${projectionColumns * projectionRows}; i++){
+        vec2 uv = (vec2(float(i%${projectionColumns}), float(i/${projectionColumns})) + .5) / tileCount;
+        vec3 c = texture2D(zones,uv).rgb;
         vec2 center=(uv*2.-1.)*screenSize.xy;
         vec3 d=vec3(center.x-point.x, center.y+screenSize.z-point.y,-screenDist);
         float inv=inversesqrt(dot(d,d)+.01);
         float weight=(patchArea*0.31831)*screenDist*inv/(dot(d,d)+patchArea*.31831);
         energy+=c*weight*max(dot(n,d*inv),0.);
         radiance+=c*weight;
-        roomWash+=c/8.;
+        roomWash+=c*tileAreaFraction;
       }
-      vec2 nearUV=clamp(vec2(point.x,point.y-screenSize.z)/(2.*screenSize.xy)+.5,vec2(.125,.25),vec2(.875,.75));
+      energy = projectedLight(energy);
+      radiance = projectedLight(radiance);
+      roomWash = projectedLight(roomWash);
+      vec2 halfTile = .5 / tileCount;
+      vec2 nearUV=clamp(vec2(point.x,point.y-screenSize.z)/(2.*screenSize.xy)+.5,halfTile,1.-halfTile);
       vec3 edgeColor=projectedLight(texture2D(zones,nearUV).rgb);
       vec3 brightSpill = radiance*4.6 + edgeColor*1.2*exp(-.32*screenDist);
       // Compress highlights together to preserve the hue of the brightest spill.

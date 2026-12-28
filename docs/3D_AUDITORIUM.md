@@ -52,13 +52,13 @@ Phim → GET /api/v1/suat-chieu/:id/ghe → SeatMap3D
                                              ├─ YouTube → YouTubeProjection → iframe theo góc camera
                                              └─ video trực tiếp hoặc mẫu → VideoTexture
                                                                             ├─ màn cong
-                                                                            └─ GPU 4 × 2 → ghế, sàn, tường, viền khán giả
+                                                                            └─ GPU 8 × 4 → ghế, sàn, tường, viền khán giả
 ```
 
 - Phản hồi sơ đồ có quyền ưu tiên. Khi API cũ thiếu trường, chỉ lấy từ danh mục nếu cùng mã phim. Giá trị NULL rõ ràng không được thay bằng dữ liệu cũ. Không tra theo tên phim hay yêu cầu Nex AI tìm video.
 - `AuditoriumFilm` quản lý một thẻ video cho mỗi nguồn. Nó tạm dừng khi rạp ngoài vùng nhìn hoặc tab bị ẩn. Nếu người xem đã chủ động dừng, quay lại tab sẽ giữ trạng thái dừng. Sau 15 giây chờ tải liên tục, người dùng có thể thử lại. Xem [hướng dẫn phát tự động](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay).
 - `videoProjection.js` đưa một [VideoTexture](https://threejs.org/docs/pages/VideoTexture.html) vào cả hai lượt vẽ. [requestVideoFrameCallback](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback) báo khung mới ngay cả khi camera đứng yên. Trình duyệt cũ dùng đồng hồ của video khi đang phát. Khung hình được giữ đúng tỉ lệ. Các dải đen không phát sáng.
-- Shader lấy 64 mẫu trong mỗi ô trên lưới 4 × 2. Tính trung bình màu tuyến tính trên GPU, dùng hai [render target](https://threejs.org/docs/pages/RenderTarget.html) luân phiên và làm mượt theo thời gian phim với hằng số 85 ms. Tua hoặc đổi nguồn đặt lại lịch sử. Không đọc pixel video về JavaScript ở mỗi khung hình.
+- Shader lấy 16 mẫu trong mỗi ô trên lưới 8 × 4. Tính trung bình màu tuyến tính trên GPU, dùng hai [render target](https://threejs.org/docs/pages/RenderTarget.html) luân phiên và làm mượt theo thời gian phim với hằng số 85 ms. Tua hoặc đổi nguồn đặt lại lịch sử. Không đọc pixel video về JavaScript ở mỗi khung hình.
 - `lighting.js` tính đóng góp của mỗi ô theo diện tích, hướng bề mặt và khoảng cách. Đây là xấp xỉ ánh sáng từ nguồn có diện tích. Nó giữ được chênh lệch trái/phải và sáng/tối. Đèn lối đi và biển thoát hiểm độc lập. Không có phép đo quang học của phòng thật hoặc tính che khuất ánh sáng riêng cho từng khán giả.
 - `screenFrame.js` chiếu bốn góc màn hình vào hệ tọa độ của camera rồi đặt [trình phát YouTube](https://developers.google.com/youtube/iframe_api_reference) vào đó. Rạp giữ vùng điều khiển và kích thước theo [quy định nhúng](https://developers.google.com/youtube/terms/required-minimum-functionality). Khi quay ra sau, trình phát tạm dừng. Chọn **Về màn chiếu** để quay lại. Trình duyệt chỉ yêu cầu tự phát khi nhìn thấy hơn nửa trình phát và tab đang hiển thị. Phim mẫu tôn trọng thiết lập giảm chuyển động và tiết kiệm dữ liệu. Không trích xuất luồng hoặc lấy mẫu pixel trong iframe.
 
