@@ -25,6 +25,7 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
   const [state, setState] = useState('idle');
   const [bounce, setBounce] = useState(() => !reduced());
   const [sound, setSound] = useState(Boolean(source && !embedded));
+  const [silent, setSilent] = useState(false);
   const embed = !embedded && getYoutubeEmbedUrl(trailer);
   const playing = state === 'playing' || state === 'loading';
   const name = source ? 'Trailer' : 'Phim mẫu';
@@ -91,7 +92,18 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
         } else failed();
       });
     }
+    // Video-only imports have no volume to adjust. Wait for actual playback
+    // before consulting Chromium's decoded byte count, which starts at zero.
+    const checkTracks = () => {
+      if (!source || embedded || video.seeking || video.currentTime < 0.5) return;
+      const noAudio = video.audioTracks ? video.audioTracks.length === 0
+        : typeof video.mozHasAudio === 'boolean' ? !video.mozHasAudio
+          : video.webkitAudioDecodedByteCount === 0;
+      setSilent(noAudio);
+      video.removeEventListener('timeupdate', checkTracks);
+    };
     const events = {
+      timeupdate: checkTracks,
       playing: () => {
         clearTimeout(timeout);
         setState('playing');
@@ -141,6 +153,7 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
   const label = failed ? 'Tải lại video' : (playing ? 'Tạm dừng ' : 'Phát ') + name.toLowerCase();
   const Playback =
     state === 'loading' ? LoaderCircle : failed || state === 'ended' ? RotateCcw : playing ? Pause : Play;
+  const alternate = silent ? 'Xem bản có tiếng trên YouTube' : 'Xem trailer trên YouTube';
   const audioLabel = sound ? 'Tắt tiếng trailer' : 'Bật tiếng trailer';
   return (
     <div className="aud-film" role="group" aria-label="Màn chiếu" data-state={state}>
@@ -154,7 +167,7 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
       >
         <Playback size={16} aria-hidden="true" />
       </button>
-      {!failed && source && !embedded && (
+      {!failed && source && !embedded && !silent && (
         <button
           type="button"
           aria-label={audioLabel}
@@ -183,14 +196,15 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
         <button
           type="button"
           className="aud-youtube"
-          title="Xem trailer trên YouTube"
-          aria-label="Xem trailer trên YouTube"
+          title={alternate}
+          aria-label={alternate}
           onClick={() => {
             command.current?.(false);
             onYouTube();
           }}
         >
-          <Clapperboard size={16} />
+          {silent ? <Volume2 size={17} /> : <Clapperboard size={16} />}
+          {silent && <span>YouTube</span>}
         </button>
       )}
     </div>

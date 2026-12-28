@@ -65,6 +65,8 @@ async function test(browser) {
     if (path.match(/^\/suat-chieu\/[^/]+\/ghe$/)) {
       const reply = await route.fetch({ url: url.origin + url.pathname });
       const map = (await reply.json()).data;
+      // Keep this YouTube fallback fixture independent of local MP4 imports.
+      if (process.env.TEST_3D === '1') map.Phim.Trailer3D = null;
       if (active?.MaSuatChieu === map.SuatChieu.MaSuatChieu) {
         for (const s of map.Ghe) if (active.ids.includes(s.MaGheSuatChieu)) {
           s.TrangThai = 'DANG_GIU';

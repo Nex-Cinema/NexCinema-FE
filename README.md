@@ -113,7 +113,19 @@ Chạy môi trường phát triển:
 npm run dev
 ```
 
-Build production:
+### Chuẩn bị trailer 3D trước khi build
+
+Sau khi migrate và nhập danh mục phim, chạy lệnh dưới đây từ thư mục frontend. Máy chạy lệnh cần FFmpeg, ffprobe và yt-dlp. Xem [hướng dẫn cài đặt và triển khai](https://github.com/Nex-Cinema/backend#deploy-the-3d-trailers).
+
+```bash
+cd ../backend
+npm run trailers:missing
+cd ../NexCinema-FE
+```
+
+Lệnh lấy URL YouTube trong `Phim.Trailer`, chỉ tải phần hình khi thiếu MP4 và cập nhật `Trailer3D`. MP4 nằm ở `public/trailers/` và không vào Git. Muốn xem có tiếng, chọn **YouTube**. Nếu đã chép kho MP4 sang máy mới, chạy `npm run trailers -- sync` ở backend để ghép lại mà không tải thêm. Nếu chạy bằng container, gắn thư mục `TRAILER_DIR` vào đường dẫn phục vụ `/trailers/` của web.
+
+### Build production
 
 ```bash
 npm run build

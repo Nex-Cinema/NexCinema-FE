@@ -32,6 +32,8 @@ Chọn **Tắt đèn rạp** để tắt đèn tường và trần, giảm ánh 
 
 ### Nhập MP4 và chuyển máy
 
+Khi database đã có URL YouTube, chạy `npm run trailers:missing` ở backend sau migration và trước khi build giao diện. Lệnh tự ghép các MP4 có sẵn, chỉ tải hình của phim còn thiếu và giữ nguyên nguồn tùy chỉnh. Các bản này không có âm thanh. Nút **YouTube** chuyển sang trình phát gốc có tiếng. Với video đã có âm thanh, dùng cách nhập tệp bên dưới.
+
 Trong repo backend, chạy `npm run trailers -- init`, điền nguồn video được phép dùng vào `storage/trailer-sources.json`, rồi chạy `npm run trailers -- import`. Script dùng FFmpeg và ghi MP4 vào `public/trailers/` của giao diện khi hai repo nằm cạnh nhau. Tệp phim không nằm trong Git. Đưa thư mục này lên máy chủ trước khi build hoặc gắn nó tại `/trailers/` của máy chủ tĩnh. Giữ lại `nex-orbit.mp4` cho bản mẫu.
 
 Khi chuyển máy, chép cả thư mục và chạy `npm run trailers -- sync` ở backend để ghép lại theo mã video. Nếu chưa chép xong, rạp có thể phát đường dẫn YouTube gốc khi tải MP4 thất bại.

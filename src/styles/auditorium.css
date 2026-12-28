@@ -629,6 +629,23 @@
   border-radius: 10px;
 }
 .aud-film button[aria-pressed=true] { color: var(--hall-amber); }
+.aud-film .aud-youtube:has(span) {
+  display: inline-flex;
+  justify-content: center;
+  gap: 5px;
+  width: 80px;
+  color: var(--hall-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+@container auditorium (max-width: 520px) {
+  .aud-film .aud-youtube:has(span) {
+    flex-direction: column;
+    gap: 1px;
+    width: calc(var(--tool-width) * 2);
+    font-size: 10px;
+  }
+}
 @media (hover: hover) {
   .aud-film :is(button,a):hover { color: var(--hall-ink); background: var(--hall-line); }
 }
