@@ -9,54 +9,36 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { observePlayback } from './theatre/playback';
 import { sampleProjection } from '../../utils/projection';
 import { getYoutubeEmbedUrl } from '../../utils/video';
 
 const sampleUrl = import.meta.env.NEX_INLINE_PROJECTION || sampleProjection;
-const clock = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // The keyed player owns one decoder for the lifetime of a screening. Camera moves,
 // polling and price updates must not change its source or recreate the element.
 export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYouTube }) {
   const media = useRef(null);
-  const progress = useRef(null);
   const command = useRef(null);
   const [state, setState] = useState('idle');
   const [bounce, setBounce] = useState(() => !reduced());
-  const [sound, setSound] = useState(false);
+  const [sound, setSound] = useState(Boolean(source && !embedded));
   const embed = !embedded && getYoutubeEmbedUrl(trailer);
   const playing = state === 'playing' || state === 'loading';
   const name = source ? 'Trailer' : 'Phim mẫu';
 
   useEffect(() => {
     const video = media.current;
-    const bar = progress.current;
-    let wanted = !reduced() && !navigator.connection?.saveData;
+    let wanted = Boolean(source) || (!reduced() && !navigator.connection?.saveData);
     let visible = false,
       disposed = false,
       request = 0;
     let timeout;
-    video.muted = true;
+    video.muted = embedded || !source;
     const auditorium = viewer.current;
     auditorium?.setVideo(video);
 
-    function updateProgress() {
-      const duration = video.duration;
-      const valid =
-        Number.isFinite(duration) &&
-        duration > 0 &&
-        video.seekable.length > 0 &&
-        video.seekable.end(video.seekable.length - 1) > 0;
-      bar.disabled = !valid;
-      bar.max = valid ? duration : 1;
-      bar.value = valid ? video.currentTime : 0;
-      bar.style.setProperty('--elapsed', (valid ? (video.currentTime / duration) * 100 : 0) + '%');
-      bar.setAttribute(
-        'aria-valuetext',
-        valid ? clock(video.currentTime) + ' / ' + clock(duration) : 'Chưa tải',
-      );
-    }
     const failed = () => {
       clearTimeout(timeout);
       wanted = false;
@@ -79,7 +61,18 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
       if (!video.paused && !video.error) return;
       if (video.error || !video.getAttribute('src')) video.src = source || sampleUrl;
       loading();
-      video.play().catch(error => {
+      const play = async () => {
+        try {
+          await video.play();
+        } catch (error) {
+          if (disposed || token !== request) return;
+          if (error.name !== 'NotAllowedError' || video.muted) throw error;
+          video.muted = true;
+          setSound(false);
+          await video.play();
+        }
+      };
+      play().catch(error => {
         if (disposed || token !== request) return;
         clearTimeout(timeout);
         if (error.name === 'NotAllowedError' || error.name === 'AbortError') {
@@ -107,36 +100,29 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
         setState('ended');
       },
       error: failed,
-      timeupdate: updateProgress,
-      durationchange: updateProgress,
-      progress: updateProgress,
     };
-    const observer = new IntersectionObserver(([entry]) => {
-      if (disposed) return;
-      visible = entry.isIntersecting;
+    const stop = observePlayback(video.closest('.auditorium'), active => {
+      if (disposed || visible === active) return;
+      visible = active;
       sync();
     });
-    observer.observe(video.closest('.auditorium'));
-    document.addEventListener('visibilitychange', sync);
     for (const [event, fn] of Object.entries(events)) video.addEventListener(event, fn);
     command.current = value => {
       wanted = value;
       sync();
     };
-    updateProgress();
     return () => {
       disposed = true;
       clearTimeout(timeout);
       command.current = null;
-      observer.disconnect();
-      document.removeEventListener('visibilitychange', sync);
+      stop();
       for (const [event, fn] of Object.entries(events)) video.removeEventListener(event, fn);
       auditorium?.setVideo(null);
       video.pause();
       video.removeAttribute('src');
       video.load();
     };
-  }, [viewer, source]);
+  }, [viewer, source, embedded]);
   useEffect(() => {
     viewer.current?.setBounce(bounce);
   }, [viewer, bounce]);
@@ -148,7 +134,7 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
   const audioLabel = sound ? 'Tắt tiếng trailer' : 'Bật tiếng trailer';
   return (
     <div className="aud-film" role="group" aria-label="Màn chiếu" data-state={state}>
-      <video ref={media} playsInline muted crossOrigin="anonymous" preload="none" loop={!source} hidden />
+      <video ref={media} playsInline muted={!sound} crossOrigin="anonymous" preload="none" loop={!source} hidden />
       <button
         type="button"
         className="aud-film-toggle"
@@ -157,21 +143,7 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
         onClick={() => command.current?.(!playing)}
       >
         <Playback size={16} aria-hidden="true" />
-        <span>{failed ? 'Thử lại' : name}</span>
       </button>
-      {failed && <span role="status">Không tải được video</span>}
-      <input
-        ref={progress}
-        type="range"
-        aria-label="Tua video"
-        step="any"
-        min="0"
-        defaultValue="0"
-        hidden={failed}
-        onInput={event => {
-          media.current.currentTime = Number(event.currentTarget.value);
-        }}
-      />
       {!failed && source && !embedded && (
         <button
           type="button"
@@ -208,7 +180,6 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
           }}
         >
           <Clapperboard size={16} />
-          <span>YouTube</span>
         </button>
       )}
     </div>

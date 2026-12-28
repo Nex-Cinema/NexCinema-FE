@@ -58,9 +58,8 @@ async function exercise(browser, width, touch) {
   await page.waitForFunction(() => testClip.muted && !testClip.paused && testClip.currentTime > 0);
   await btn('Tạm dừng phim mẫu').click();
   await page.waitForFunction(() => testClip.paused);
-  await page.getByRole('slider', { name: 'Tua video' }).fill('2.5');
-  await page.getByRole('slider', { name: 'Tua video' }).press('ArrowLeft');
-  await page.waitForFunction(() => testClip.currentTime > 1 && !testClip.seeking);
+  assert.equal(await page.getByRole('slider', { name: 'Tua video' }).count(), 0);
+  assert.equal(await page.locator('.aud-tools .aud-film').count(), 1);
   const pausedAt = await page.evaluate(() => testClip.currentTime);
   const total = () => page.locator('.studio-total').innerText();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

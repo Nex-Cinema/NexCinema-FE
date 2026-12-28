@@ -211,10 +211,11 @@ async function test(browser) {
       assert.equal(await p.evaluate(() => new URL(hardware.screen.src).pathname), '/embed/YoHD9XEInc0');
       assert.equal(await room.locator('video').count(), 0);
       const film = room.locator('.aud-film-youtube');
-      await film.getByRole('button', { name: 'Tạm dừng' }).click();
+      await film.getByRole('button', { name: 'Tạm dừng trailer' }).click();
       await film.getByRole('button', { name: 'Phát trailer' }).click();
-      await film.locator('button', { hasText: 'Tạm dừng' }).waitFor();
+      await film.getByRole('button', { name: 'Tạm dừng trailer' }).waitFor();
       assert.equal(await button('Bật tiếng trailer').count(), 0);
+      assert.equal(await p.evaluate(() => new URL(hardware.screen.src).searchParams.get('autoplay')), '0');
       await visual('theatre-phone');
       await audit(p, 'theatre-phone');
       for (const [width,height] of [[320,568],[375,812],[430,932],[568,320],[844,390],[920,640],[390,844]]) {

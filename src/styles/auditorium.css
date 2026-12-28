@@ -618,69 +618,35 @@
   }
 }
 
-/* Media controls have their own rail so the last row stays tappable. */
-.aud-film {
-  --film-track: rgb(255 255 255 / 23%);
-  display: flex;
-  align-items: center;
-  flex: none;
-  min-height: 41px;
-  gap: 5px;
-  padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+/* Playback shares the existing top controls. Leave the screen and seats clear. */
+.aud-film { display: flex; align-items: center; }
+.aud-film :is(button, a, [role=status]) {
+  width: 40px;
+  height: 40px;
+  display: inline-grid;
+  place-items: center;
   color: var(--hall-detail);
-  background: var(--hall-black);
-  border-top: 1px solid var(--hall-line);
-  font-size: 12px;
-  font-weight: 500;
+  border-radius: 10px;
 }
-.aud-film button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border-radius: 9px;
-  min-width: 38px;
-  min-height: 40px;
-  color: inherit;
-  white-space: nowrap;
-}
-.aud-film .aud-film-toggle { padding-inline: 5px 10px; color: var(--hall-ink); font-weight: 600; }
 .aud-film button[aria-pressed=true] { color: var(--hall-amber); }
-.aud-film .aud-youtube { padding-inline: 9px; }
-.aud-film > [role=status] { flex: 1; font-size: 11px; }
-.aud-film input[type=range] {
-  --elapsed: 0%;
-  appearance: none;
-  display: block;
-  flex: 1;
-  width: 0;
-  min-width: 20px;
-  height: 36px;
-  cursor: pointer;
-  border: 0;
-  padding: 0;
-  margin: 0 7px;
-  background: linear-gradient(to right, var(--hall-ink) var(--elapsed),var(--film-track) var(--elapsed)) center / 100% 3px no-repeat;
+@media (hover: hover) {
+  .aud-film :is(button,a):hover { color: var(--hall-ink); background: var(--hall-line); }
 }
-.aud-film input[type=range][hidden] { display: none; }
-.aud-film input[type=range]::-webkit-slider-thumb { appearance:none; width:10px; height:10px; background:var(--hall-ink); border-radius:50%; }
-.aud-film input[type=range]::-moz-range-thumb { width:10px; height:10px; background:var(--hall-ink); border:0; border-radius:50%; }
-.aud-film input:disabled { opacity:.55; cursor: default; }
-@media (hover:hover) {
-  .aud-film button:hover { color: var(--hall-ink); background:var(--hall-line); }
-}
-@media (prefers-reduced-motion:no-preference) {
+@media (prefers-reduced-motion: no-preference) {
   .aud-film[data-state=loading] .aud-film-toggle svg { animation: aud-film-load .85s linear infinite; }
 }
 @keyframes aud-film-load { to { transform:rotate(360deg); } }
-@container auditorium (max-width:540px) {
-  .aud-film { min-height: 39px; padding-inline: 6px; gap: 1px; font-size:11px; }
-  .aud-film button { min-height: 38px; }
-  .aud-film .aud-film-toggle { padding-right: 4px; }
-  .aud-film .aud-youtube span { display: none; }
+@container auditorium (max-width: 520px) {
+  .aud-tools:has(.aud-film) .aud-presets .aud-control:is(:first-child, :last-child) { display:none; }
+  .aud-tools:has(.aud-film) { --tool-width: clamp(28px, (100cqi - 28px) / 8, 40px); }
+  .aud-tools:has(.aud-film > :nth-child(3 of :is(button, a))) { --tool-width: clamp(25px, (100cqi - 28px) / 10, 40px); }
+  .aud-tools .aud-control { min-width: var(--tool-width, 40px); }
+  .aud-film :is(button, a, [role=status]) { width: var(--tool-width); }
+}
+@container auditorium (max-width: 340px) {
+  .aud-tools:has(.aud-film) .aud-return { font-size:0; gap:0; padding-inline:6px; }
 }
 
-/* Keep the controls outside the official player's surface. */
 /* Isolate the WebGL buffer before compositing the cross-origin frame. Chromium
    otherwise culls a vertically mirrored rectangle over the back rows. */
 .has-youtube .aud-stage { filter: brightness(1); }
@@ -694,25 +660,13 @@
   box-shadow: 0 0 0 4px #060608, 0 0 32px rgb(198 211 255 / 14%);
 }
 .aud-projection iframe { display: block; border: 0; width: 100%; height: 100%; }
-.aud-film-youtube { gap: 10px; }
-.aud-film-youtube :is(a,button,.aud-film-name) {
-  min-height: 38px;
-  padding-inline: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-.aud-film-youtube .aud-film-name { font-weight: 600; color: var(--hall-ink); }
-.aud-film-youtube .aud-player-switch { margin-left: auto; }
-.aud-film-youtube a:hover { text-decoration: underline; }
-.studio-map.is-3d:has(.has-youtube) { min-height: 596px; }
+.studio-map.is-3d:has(.has-youtube) { min-height: 556px; }
 @media (min-width: 480px) and (max-width: 1100px) {
-  .studio-map.is-3d:has(.has-youtube) { min-height: 665px; }
+  .studio-map.is-3d:has(.has-youtube) { min-height: 625px; }
 }
 .has-youtube .aud-scene[data-compact]:has(.aud-projection:not([hidden])) .aud-angle { display: none; }
 @media (min-height:780px) {
-  .room-theatre:has(.has-youtube.is-seated) { min-height:376px; }
+  .room-theatre:has(.has-youtube.is-seated) { min-height:338px; }
 }
 @container auditorium (max-width:1250px) {
   .has-youtube .aud-presets .aud-control span { display:none; }
@@ -722,12 +676,6 @@
   .has-youtube .aud-scene { margin-top: 52px; }
   .has-youtube .aud-tools { top:-50px; left:6px; right:6px; }
 }
-@container auditorium (max-width:550px) {
-  .aud-film-youtube { gap: 2px; }
-  .aud-film-youtube .aud-player-switch span { display:none; }
-  .aud-film-youtube :is(a,button,.aud-film-name) { padding-inline:4px; }
-}
-
 /* The surrounding booking page sits in the same light as the auditorium.
    Keep dialogs, the movie surface and the independent call controls untouched. */
 .client-cinema:has(.cinema-main .auditorium[data-dim]) {

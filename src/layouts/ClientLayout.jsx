@@ -20,7 +20,7 @@ const ClientLayout = () => {
   return (
     <div className="client-cinema min-h-screen bg-(--client-bg) text-(--client-text)">
       <Navbar onOpenAssistant={openAssistant} />
-      <main className="cinema-main">
+      <main className="cinema-main" data-assistant-open={request ? true : undefined}>
         <Outlet context={{ openAssistant }} />
       </main>
       {!request && <ChatLauncher onClick={() => openAssistant({})} messageCount={history?.messages?.length || 0} />}

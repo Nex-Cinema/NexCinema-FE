@@ -346,8 +346,6 @@
   .room-theatre .aud-return { padding-inline: 9px; font-size: 0; gap: 0; }
 }
 @media (orientation:landscape) and (max-height:400px) {
-  .room-theatre .aud-film, .room-theatre .aud-film button { min-height: 32px; }
-  .room-theatre .aud-film input[type=range] { height: 31px; }
   .room-theatre .aud-dock { padding-block: 4px; }
   .room-theatre .aud-angle { bottom: 4px; padding: 4px 8px; }
 }

@@ -24,12 +24,12 @@ export const getYoutubeEmbedUrl = (raw, privacyEnhanced = true) => {
   return id ? `https://${host}/embed/${id}?autoplay=1` : '';
 };
 
-// Let the official player mute before asking for playback. Never navigate an
-// iframe to an arbitrary catalogue value, including when switching films.
-export function theatreEmbedUrl(raw, origin, privacy = false) {
+// Only create the iframe once the screen is in view. In a call the SDK must
+// mute before playback starts, so do not let the iframe auto-start itself.
+export function theatreEmbedUrl(raw, origin, privacy = false, muted = false) {
   const id = youtubeId(raw);
   if (!id) return '';
   const url = new URL(getYoutubeEmbedUrl(raw, privacy));
-  url.search = new URLSearchParams({ enablejsapi: '1', playsinline: '1', controls: '1', origin });
+  url.search = new URLSearchParams({ enablejsapi: '1', playsinline: '1', controls: '0', autoplay: muted ? '0' : '1', origin });
   return url.href;
 }

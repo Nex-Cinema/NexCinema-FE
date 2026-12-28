@@ -17,7 +17,7 @@ Dùng Tab để vào bản đồ, phím mũi tên để di chuyển, phím cách
 
 ## Chiếu trailer theo suất
 
-Đi tới **Chọn ghế → 3D**. Rạp lấy đúng nguồn của phim thuộc suất hiện tại và tự phát tắt tiếng khi vùng xem hiện trên màn hình. Chọn ghế hoặc di chuyển giữa hai nửa ghế đôi giữ nguyên thời điểm phát. Đổi suất, đổi phòng, chuyển về 2D hoặc rời trang sẽ giải phóng trình phát. Camera, lựa chọn ghế và giá vé hoạt động độc lập với việc phát video.
+Đi tới **Chọn ghế → 3D**. Rạp lấy đúng nguồn của phim thuộc suất hiện tại và tự phát trailer có tiếng khi màn chiếu hiện trong vùng nhìn. Dùng nút loa và nút phát hoặc tạm dừng cạnh bóng đèn. Mở Nex AI sẽ tạm dừng trailer ở trang đặt vé. Chọn ghế hoặc di chuyển giữa hai nửa ghế đôi giữ nguyên thời điểm phát. Đổi suất, đổi phòng, chuyển về 2D hoặc rời trang sẽ giải phóng trình phát. Camera, lựa chọn ghế và giá vé hoạt động độc lập với việc phát video.
 
 | Nguồn | Hành vi |
 |---|---|
@@ -26,7 +26,7 @@ Dùng Tab để vào bản đồ, phím mũi tên để di chuyển, phím cách
 | Chỉ có `Phim.Trailer` là URL YouTube | Trình phát YouTube chính thức nằm trên màn chiếu 3D. Chọn **Đổi trình phát** để thử tên miền nhúng còn lại nếu mạng chặn tên miền mặc định. |
 | Không có video | Phim mẫu **Quỹ đạo** dài 12 giây, không âm thanh, phát lặp. Đây là hoạt cảnh tự dựng dành cho bản xem thử. |
 | Mạng lỗi, sai định dạng, thiếu CORS | Giữ hình tĩnh hoặc khung hình cuối, hiện nút **Thử lại**. Việc chọn ghế không bị chặn. |
-| Trình duyệt chặn phát, tiết kiệm dữ liệu hoặc giảm chuyển động | Người xem có thể bấm **Phát**. Khi giảm chuyển động, ánh sáng động mặc định tắt. |
+| Trình duyệt chặn tự phát có tiếng | Rạp thử lại một lần ở chế độ tắt tiếng. Dùng nút loa để bật tiếng. Nếu trình duyệt vẫn chặn, bấm nút phát. |
 
 Chọn **Tắt đèn rạp** để tắt đèn tường và trần, giảm ánh hắt lên ghế, đồng thời làm tối trang chọn ghế. Đèn bậc thang và biển thoát hiểm vẫn sáng nhẹ. Độ sáng của màn chiếu giữ nguyên. Chọn **Bật đèn rạp** để khôi phục ánh sáng. Với MP4 hoặc WebM, nút máy chiếu điều khiển ánh sáng hắt theo từng khung hình. Với YouTube, ánh sáng phòng dựa trên ảnh phim. Khi gọi Nex AI, trailer khởi động ở chế độ tắt tiếng. Trình phát không gửi video hay âm thanh vào cuộc gọi và không cần thêm công cụ cho Nex AI.
 
@@ -52,7 +52,7 @@ Phim → GET /api/v1/suat-chieu/:id/ghe → SeatMap3D
 - `videoProjection.js` đưa một [VideoTexture](https://threejs.org/docs/pages/VideoTexture.html) vào cả hai lượt vẽ. [requestVideoFrameCallback](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback) báo khung mới ngay cả khi camera đứng yên. Trình duyệt cũ dùng đồng hồ của video khi đang phát. Khung hình được giữ đúng tỉ lệ. Các dải đen không phát sáng.
 - Shader lấy 64 mẫu trong mỗi ô trên lưới 4 × 2. Tính trung bình màu tuyến tính trên GPU, dùng hai [render target](https://threejs.org/docs/pages/RenderTarget.html) luân phiên và làm mượt theo thời gian phim với hằng số 85 ms. Tua hoặc đổi nguồn đặt lại lịch sử. Không đọc pixel video về JavaScript ở mỗi khung hình.
 - `lighting.js` tính đóng góp của mỗi ô theo diện tích, hướng bề mặt và khoảng cách. Đây là xấp xỉ ánh sáng từ nguồn có diện tích. Nó giữ được chênh lệch trái/phải và sáng/tối. Đèn lối đi và biển thoát hiểm độc lập. Không có phép đo quang học của phòng thật hoặc tính che khuất ánh sáng riêng cho từng khán giả.
-- `screenFrame.js` chiếu bốn góc màn hình vào hệ tọa độ của camera rồi đặt [trình phát YouTube](https://developers.google.com/youtube/iframe_api_reference) vào đó. Rạp giữ vùng điều khiển và kích thước theo [quy định nhúng](https://developers.google.com/youtube/terms/required-minimum-functionality). Khi quay ra sau, trình phát tạm dừng. Chọn **Về màn chiếu** để quay lại. Trình duyệt chỉ yêu cầu tự phát khi nhìn thấy hơn nửa trình phát và người dùng cho phép chuyển động, không bật tiết kiệm dữ liệu. Không trích xuất luồng hoặc lấy mẫu pixel trong iframe.
+- `screenFrame.js` chiếu bốn góc màn hình vào hệ tọa độ của camera rồi đặt [trình phát YouTube](https://developers.google.com/youtube/iframe_api_reference) vào đó. Rạp giữ vùng điều khiển và kích thước theo [quy định nhúng](https://developers.google.com/youtube/terms/required-minimum-functionality). Khi quay ra sau, trình phát tạm dừng. Chọn **Về màn chiếu** để quay lại. Trình duyệt chỉ yêu cầu tự phát khi nhìn thấy hơn nửa trình phát và tab đang hiển thị. Phim mẫu tôn trọng thiết lập giảm chuyển động và tiết kiệm dữ liệu. Không trích xuất luồng hoặc lấy mẫu pixel trong iframe.
 
 ### Kiểm chứng
 

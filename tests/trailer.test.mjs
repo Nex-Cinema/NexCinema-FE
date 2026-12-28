@@ -25,12 +25,13 @@ test('placeholders, lookalike hosts and malformed video IDs do not open an empty
   }
 });
 
-test('the auditorium loads the official inline player and waits to mute it before requesting playback', () => {
+test('the auditorium loads the official inline player with autoplay, hiding the timeline and deferring sound in calls', () => {
   const origin = 'https://cinema.example';
   const trailer = 'https://youtu.be/irVNGjRFZGk?autoplay=1&origin=https://other.example';
   const url = new URL(theatreEmbedUrl(trailer, origin));
   assert.equal(url.origin + url.pathname, 'https://www.youtube.com/embed/irVNGjRFZGk');
-  assert.deepEqual(Object.fromEntries(url.searchParams), { enablejsapi: '1', playsinline: '1', controls: '1', origin });
+  assert.deepEqual(Object.fromEntries(url.searchParams), { enablejsapi: '1', playsinline: '1', controls: '0', autoplay: '1', origin });
+  assert.equal(new URL(theatreEmbedUrl(trailer, origin, false, true)).searchParams.get('autoplay'), '0');
   assert.equal(new URL(theatreEmbedUrl(trailer, origin, true)).hostname, 'www.youtube-nocookie.com');
   assert.equal(theatreEmbedUrl('https://cinema.example/embed/irVNGjRFZGk', origin), '');
 });

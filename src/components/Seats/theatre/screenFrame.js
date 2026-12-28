@@ -66,7 +66,7 @@ export function screenFrame(camera, layout, width, height, seated, compact = fal
   const minWidth = Math.min(358, width * 0.57 + w * 0.5);
   const playerWidth = clamp(Math.max(w, minWidth), minimum, maxWidth);
   const tx = clamp((left + right - playerWidth) / 2, inset, width - inset - playerWidth);
-  if (width >= 960 && (tx < (seated ? 116 : 235) || tx + playerWidth > width - 165)) ceiling = 68;
+  if (width >= 960 && (tx < (seated ? 116 : 235) || tx + playerWidth > width - 265)) ceiling = 68;
   if (limit - ceiling < minimum) return null;
   const playerHeight = clamp(h, minimum, limit - ceiling);
   const ty = clamp(bottom - playerHeight, ceiling, limit - playerHeight);

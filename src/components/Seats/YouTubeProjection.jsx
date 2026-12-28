@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Focus, Pause, Play, RefreshCw, Projector } from 'lucide-react';
+import {
+  ExternalLink,
+  Focus,
+  LoaderCircle,
+  Pause,
+  Play,
+  RefreshCw,
+  Projector,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { observePlayback } from './theatre/playback';
 import { theatreEmbedUrl, youtubeId } from '../../utils/video';
 
 let api;
@@ -41,6 +52,8 @@ function youtubeApi() {
 export default function YouTubeProjection({ viewer, screen, trailer, title, embedded, refocus, onDirect }) {
   const [privacy, setPrivacy] = useState(false);
   const [state, setState] = useState('loading');
+  const [sound, setSound] = useState(!embedded);
+  const audible = useRef(!embedded);
   const [inFrame, setInFrame] = useState(true);
   const controls = useRef(null);
   const id = youtubeId(trailer);
@@ -48,16 +61,20 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
   useEffect(() => {
     const node = screen.current;
     const stage = viewer.current;
-    const url = theatreEmbedUrl(trailer, location.origin, privacy);
-    if (!node || !stage || !url) return;
+    if (!node || !stage) return;
     let frame, player, timer;
     let disposed = false,
       projected = false,
       visible = false,
       ready = false,
       suspended = false;
-    let wantsPlayback =
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData;
+    let wantsPlayback = true;
+    const changeSound = value => {
+      audible.current = value && !embedded;
+      if (audible.current) player.unMute();
+      else player.mute();
+      setSound(audible.current);
+    };
     const canPlay = () => projected && visible && !document.hidden;
     const removeFrame = () => {
       clearTimeout(timer);
@@ -74,7 +91,7 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
       element.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
       element.allowFullscreen = true;
       element.referrerPolicy = 'strict-origin-when-cross-origin';
-      element.src = url;
+      element.src = theatreEmbedUrl(trailer, location.origin, privacy, !audible.current || !wantsPlayback);
       node.replaceChildren(element);
       setState('loading');
       timer = setTimeout(() => {
@@ -89,12 +106,18 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
                 if (disposed || element !== frame) return;
                 clearTimeout(timer);
                 ready = true;
-                event.target.mute();
-                setState('ready');
-                if (canPlay() && wantsPlayback) event.target.playVideo();
+                changeSound(audible.current);
+                // Native autoplay may already be buffering when the API
+                // connects. Reflect that state even if we missed its event.
+                if (canPlay() && wantsPlayback) {
+                  const current = event.target.getPlayerState?.();
+                  setState(current === 1 ? 'playing' : 'buffering');
+                  if (current !== 1 && current !== 3) event.target.playVideo();
+                } else setState('ready');
               },
               onStateChange(event) {
                 if (disposed || element !== frame) return;
+                if (event.data === 3 && wantsPlayback) setState('buffering');
                 if (event.data === 1) {
                   wantsPlayback = true;
                   if (!canPlay()) {
@@ -109,8 +132,21 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
               },
               onAutoplayBlocked() {
                 if (disposed || element !== frame) return;
-                wantsPlayback = false;
-                setState('blocked');
+                // A browser may refuse audible autoplay. Retry only once,
+                // silently, without restarting the player or the call.
+                if (audible.current) {
+                  wantsPlayback = true;
+                  if (ready) {
+                    changeSound(false);
+                    if (canPlay()) player.playVideo();
+                  } else {
+                    // The initial iframe request can be denied before onReady.
+                    audible.current = false;
+                  }
+                } else {
+                  wantsPlayback = false;
+                  setState('blocked');
+                }
               },
               onError() {
                 if (!disposed && element === frame) setState('error');
@@ -121,6 +157,11 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
         .catch(() => {
           if (disposed || element !== frame) return;
           clearTimeout(timer);
+          // The API failed, so let YouTube itself expose its playback controls.
+          const fallback = new URL(element.src);
+          fallback.searchParams.set('controls', '1');
+          fallback.searchParams.set('autoplay', '0');
+          element.src = fallback.href;
           setState('manual');
         });
     };
@@ -137,15 +178,10 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
       if (!frame) mount();
       else if (ready && resume && wantsPlayback) player.playVideo();
     };
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        visible = entry.isIntersecting && entry.intersectionRatio > 0.5;
-        sync();
-      },
-      { threshold: [0, 0.5, 0.51, 1] },
-    );
-    observer.observe(node);
-    document.addEventListener('visibilitychange', sync);
+    const stop = observePlayback(node, active => {
+      visible = active;
+      sync();
+    });
     stage.setProjector(placement => {
       if (disposed) return;
       if (placement) {
@@ -163,7 +199,11 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
       }
     });
     controls.current = action => {
-      if (action === 'error') {
+      if (action === 'sound' && ready) {
+        changeSound(!audible.current);
+        if (wantsPlayback && canPlay()) player.playVideo();
+      } else if (action === 'error') {
+        wantsPlayback = true;
         removeFrame();
         sync();
       } else if (ready && action === 'playing') {
@@ -179,60 +219,81 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
     return () => {
       disposed = true;
       controls.current = null;
-      observer.disconnect();
-      document.removeEventListener('visibilitychange', sync);
+      stop();
       stage.setProjector(null);
       removeFrame();
       node.hidden = true;
     };
   }, [viewer, screen, trailer, privacy, title, embedded]);
 
+  const playing = state === 'playing' || state === 'buffering';
+  const label = playing ? 'Tạm dừng trailer' : 'Phát trailer';
+  const volumeLabel = sound ? 'Tắt tiếng trailer' : 'Bật tiếng trailer';
   return (
     <div className="aud-film aud-film-youtube" role="group" aria-label="Màn chiếu YouTube" data-state={state}>
       {!inFrame ? (
-        <button type="button" onClick={refocus}>
-          <Focus size={16} />
-          Về màn chiếu
+        <button type="button" aria-label="Về màn chiếu" title="Về màn chiếu" onClick={refocus}>
+          <Focus size={17} />
         </button>
-      ) : state === 'error' ? (
-        <button type="button" onClick={() => controls.current?.(state)}>
-          <RefreshCw size={16} />
-          Thử lại
-        </button>
-      ) : state === 'ready' || state === 'playing' || state === 'blocked' ? (
-        <button type="button" onClick={() => controls.current?.(state)}>
-          {state === 'playing' ? <Pause size={16} /> : <Play size={16} />}
-          {state === 'playing' ? 'Tạm dừng' : 'Phát trailer'}
-        </button>
-      ) : (
-        <span className="aud-film-name">
-          <Projector size={16} />
-          Trailer
+      ) : state === 'error' || state === 'manual' ? (
+        <>
+          <button
+            type="button"
+            aria-label="Thử lại"
+            title="Thử lại"
+            onClick={() => controls.current?.('error')}
+          >
+            <RefreshCw size={17} />
+          </button>
+          <button
+            type="button"
+            title="Đổi trình phát YouTube"
+            aria-label="Đổi trình phát YouTube"
+            onClick={() => setPrivacy(value => !value)}
+          >
+            <Projector size={17} />
+          </button>
+          <a
+            href={'https://www.youtube.com/watch?v=' + id}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Mở trailer trên YouTube"
+            aria-label="Mở trailer trên YouTube"
+          >
+            <ExternalLink size={17} />
+          </a>
+        </>
+      ) : state === 'loading' ? (
+        <span role="status" aria-label="Đang tải trailer" className="aud-film-toggle">
+          <LoaderCircle size={17} />
         </span>
+      ) : (
+        <>
+          <button
+            type="button"
+            aria-label={label}
+            title={label}
+            onClick={() => controls.current?.(playing ? 'playing' : 'ready')}
+          >
+            {playing ? <Pause size={17} /> : <Play size={17} />}
+          </button>
+          {!embedded && (
+            <button
+              type="button"
+              aria-label={volumeLabel}
+              title={volumeLabel}
+              onClick={() => controls.current?.('sound')}
+            >
+              {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
+            </button>
+          )}
+        </>
       )}
       {onDirect && (
-        <button type="button" onClick={onDirect}>
-          Bản 3D
+        <button type="button" title="Bản 3D" aria-label="Bản 3D" onClick={onDirect}>
+          <Projector size={17} />
         </button>
       )}
-      <button
-        type="button"
-        className="aud-player-switch"
-        title="Đổi trình phát YouTube"
-        aria-label="Đổi trình phát YouTube"
-        onClick={() => setPrivacy(value => !value)}
-      >
-        <RefreshCw size={15} />
-        <span>Đổi trình phát</span>
-      </button>
-      <a
-        href={'https://www.youtube.com/watch?v=' + id}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Mở trailer trên YouTube"
-      >
-        YouTube <ExternalLink size={14} />
-      </a>
     </div>
   );
 }

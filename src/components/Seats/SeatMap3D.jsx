@@ -370,7 +370,16 @@ function Auditorium({
               ))}
             </div>
           )}
-          <div className="aud-group">
+          <div className="aud-group aud-switches">
+            {ready && projectFilm && (youtube ? (
+              <YouTubeProjection key={trailer} viewer={viewer} screen={projection} trailer={trailer}
+                title={film?.TenPhim || movie?.title} embedded={embedded}
+                refocus={refocusScreen}
+                onDirect={source ? () => setRequestedPlayer('') : null} />
+            ) : (
+              <AuditoriumFilm key={source} viewer={viewer} source={source} trailer={trailer} embedded={embedded}
+                onYouTube={() => setRequestedPlayer(trailer)} />
+            ))}
             {eye && active.rowIndex > 0 && (
               <Control
                 icon={UsersRound}
@@ -410,16 +419,6 @@ function Auditorium({
         )}
       </div>
 
-      {projectFilm && !ready && <div className="aud-film" aria-hidden="true" />}
-      {ready && projectFilm && (youtube ? (
-        <YouTubeProjection key={trailer} viewer={viewer} screen={projection} trailer={trailer}
-          title={film?.TenPhim || movie?.title} embedded={embedded}
-          refocus={refocusScreen}
-          onDirect={source ? () => setRequestedPlayer('') : null} />
-      ) : (
-        <AuditoriumFilm key={source} viewer={viewer} source={source} trailer={trailer} embedded={embedded}
-          onYouTube={() => setRequestedPlayer(trailer)} />
-      ))}
       <div className="aud-dock">
         {eye ? (
           <>
