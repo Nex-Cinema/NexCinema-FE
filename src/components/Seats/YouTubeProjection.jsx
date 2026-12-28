@@ -10,6 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import TrailerTimeline from './TrailerTimeline';
 import { observePlayback } from './theatre/playback';
 import { theatreEmbedUrl, youtubeId } from '../../utils/video';
 
@@ -56,6 +57,7 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
   const audible = useRef(!embedded);
   const [inFrame, setInFrame] = useState(true);
   const controls = useRef(null);
+  const media = useRef(null);
   const id = youtubeId(trailer);
 
   useEffect(() => {
@@ -79,6 +81,7 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
     const removeFrame = () => {
       clearTimeout(timer);
       ready = false;
+      media.current = null;
       player?.destroy();
       player = null;
       frame?.remove();
@@ -106,6 +109,7 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
                 if (disposed || element !== frame) return;
                 clearTimeout(timer);
                 ready = true;
+                media.current = event.target;
                 changeSound(audible.current);
                 // Native autoplay may already be buffering when the API
                 // connects. Reflect that state even if we missed its event.
@@ -287,6 +291,7 @@ export default function YouTubeProjection({ viewer, screen, trailer, title, embe
               {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
             </button>
           )}
+          <TrailerTimeline media={media} onSeek={time => media.current.seekTo(time, true)} />
         </>
       )}
       {onDirect && (

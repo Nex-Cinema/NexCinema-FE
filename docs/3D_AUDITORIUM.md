@@ -17,7 +17,7 @@ Dùng Tab để vào bản đồ, phím mũi tên để di chuyển, phím cách
 
 ## Chiếu trailer theo suất
 
-Đi tới **Chọn ghế → 3D**. Rạp lấy đúng nguồn của phim thuộc suất hiện tại và tự phát trailer có tiếng khi màn chiếu hiện trong vùng nhìn. Dùng nút loa và nút phát hoặc tạm dừng cạnh bóng đèn. Mở Nex AI sẽ tạm dừng trailer ở trang đặt vé. Chọn ghế hoặc di chuyển giữa hai nửa ghế đôi giữ nguyên thời điểm phát. Đổi suất, đổi phòng, chuyển về 2D hoặc rời trang sẽ giải phóng trình phát. Camera, lựa chọn ghế và giá vé hoạt động độc lập với việc phát video.
+Đi tới **Chọn ghế → 3D**. Rạp lấy đúng nguồn của phim thuộc suất hiện tại và tự phát trailer có tiếng khi màn chiếu hiện trong vùng nhìn. Dùng nút loa và nút phát hoặc tạm dừng cạnh bóng đèn. Rê chuột trong phòng hoặc chạm biểu tượng đồng hồ **Tua video** để mở thanh tua. Chạm hoặc kéo đến thời điểm muốn xem. Khi thanh tua có tiêu điểm, nhấn **5** để đến giữa phim hoặc **←** và **→** để lùi và tiến 5 giây. Mở Nex AI sẽ tạm dừng trailer ở trang đặt vé. Chọn ghế hoặc di chuyển giữa hai nửa ghế đôi giữ nguyên thời điểm phát. Đổi suất, đổi phòng, chuyển về 2D hoặc rời trang sẽ giải phóng trình phát. Camera, lựa chọn ghế và giá vé hoạt động độc lập với việc phát video.
 
 | Nguồn | Hành vi |
 |---|---|

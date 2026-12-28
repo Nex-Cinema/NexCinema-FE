@@ -9,6 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import TrailerTimeline from './TrailerTimeline';
 import { observePlayback } from './theatre/playback';
 import { sampleProjection } from '../../utils/projection';
 import { getYoutubeEmbedUrl } from '../../utils/video';
@@ -157,6 +158,7 @@ export default function AuditoriumFilm({ viewer, source, trailer, embedded, onYo
           {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
         </button>
       )}
+      {!failed && <TrailerTimeline media={media} onSeek={time => { media.current.currentTime = time; }} />}
       {!failed && (
         <button
           type="button"

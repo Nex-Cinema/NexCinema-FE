@@ -39,6 +39,12 @@ async function test(browser) {
           setTimeout(() => events.onReady({target:this}), 0);
         }
         mute() { this.frame.dataset.muted = 'true'; }
+        getDuration() { return 150; }
+        getCurrentTime() { return Number(this.frame.dataset.time || 0); }
+        seekTo(time, allowSeekAhead) {
+          if (!allowSeekAhead) throw new Error('Cannot seek beyond the buffer');
+          this.frame.dataset.time = String(time);
+        }
         playVideo() {
           if (!this.frame.dataset.muted) throw new Error('unmuted playback in a call');
           this.events.onStateChange({data:1});
@@ -212,6 +218,14 @@ async function test(browser) {
       assert.equal(await room.locator('video').count(), 0);
       const film = room.locator('.aud-film-youtube');
       await film.getByRole('button', { name: 'Tạm dừng trailer' }).click();
+      const scrubber = room.getByRole('slider', { name: 'Tua video' });
+      assert.equal(await scrubber.count(), 0);
+      await film.getByRole('button', { name: 'Tua video' }).click();
+      await scrubber.click();
+      assert(Math.abs(await p.evaluate(() => Number(hardware.screen.dataset.time)) - 75) < 1);
+      await scrubber.press('Escape');
+      assert.equal(await scrubber.count(), 0);
+      assert.equal(await room.getAttribute('data-view'), 'seat');
       await film.getByRole('button', { name: 'Phát trailer' }).click();
       await film.getByRole('button', { name: 'Tạm dừng trailer' }).waitFor();
       assert.equal(await button('Bật tiếng trailer').count(), 0);

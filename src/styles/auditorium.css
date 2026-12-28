@@ -639,12 +639,64 @@
 @container auditorium (max-width: 520px) {
   .aud-tools:has(.aud-film) .aud-presets .aud-control:is(:first-child, :last-child) { display:none; }
   .aud-tools:has(.aud-film) { --tool-width: clamp(28px, (100cqi - 28px) / 8, 40px); }
-  .aud-tools:has(.aud-film > :nth-child(3 of :is(button, a))) { --tool-width: clamp(25px, (100cqi - 28px) / 10, 40px); }
+  .aud-tools:has(.aud-film > :nth-child(3 of :is(button, a))) { --tool-width: clamp(26px, (100cqi - 28px) / 9, 40px); }
+  .aud-tools:has(.aud-film > :nth-child(4 of :is(button, a))) { --tool-width: clamp(24px, (100cqi - 20px) / 11, 40px); gap: 2px; left: 4px; right: 4px; }
   .aud-tools .aud-control { min-width: var(--tool-width, 40px); }
   .aud-film :is(button, a, [role=status]) { width: var(--tool-width); }
 }
 @container auditorium (max-width: 340px) {
   .aud-tools:has(.aud-film) .aud-return { font-size:0; gap:0; padding-inline:6px; }
+}
+
+/* A transient seek bar sits above the seat dock, outside the player. */
+.aud-film button[aria-expanded='true'] { color: var(--hall-ink); background: var(--hall-line); }
+.aud-timeline {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 10px;
+  bottom: 4px;
+  margin-inline: auto;
+  max-width: 660px;
+  min-height: 44px;
+  padding-inline: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--hall-ink);
+  background: var(--hall-glass);
+  border: 1px solid var(--hall-line);
+  border-radius: 12px;
+}
+.aud-timeline input {
+  appearance: none;
+  cursor: pointer;
+  touch-action: none;
+  min-width: 0;
+  flex: 1;
+  height: 42px;
+  margin: 0;
+  background: linear-gradient(to right, var(--screen-highlight) var(--elapsed), var(--screen-rule) var(--elapsed)) center / 100% 4px no-repeat;
+}
+.aud-timeline input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--hall-ink);
+}
+.aud-timeline input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--hall-ink);
+}
+.aud-scene:has(.aud-timeline) .aud-angle { opacity: 0; }
+.has-youtube .aud-scene[data-compact] .aud-timeline { top: -50px; bottom: auto; background: var(--hall-black); }
+@media (prefers-reduced-motion: no-preference) {
+  .aud-timeline { animation: ticket-in .16s var(--quick-ease); }
 }
 
 /* Isolate the WebGL buffer before compositing the cross-origin frame. Chromium
