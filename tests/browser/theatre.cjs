@@ -66,6 +66,28 @@ async function exercise(browser, width, touch) {
   if (touch) await timeline.tap();
   else await timeline.click();
   await page.waitForFunction(() => testClip.paused && Math.abs(testClip.currentTime - testClip.duration / 2) < 0.2);
+  const track = await timeline.boundingBox();
+  const middle = Math.round(track.x + track.width / 2);
+  const destination = Math.round(track.x + track.width * .75);
+  const y = Math.round(track.y + track.height / 2);
+  if (touch) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: middle, y }] });
+    // The timeline normally hides after 2.8 seconds, including on a still finger.
+    await page.waitForTimeout(3000);
+    assert.equal(await timeline.count(), 1);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: destination, y }] });
+    assert(await page.evaluate(() => Math.abs(testClip.currentTime - testClip.duration / 2) < 0.2));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(middle, y);
+    await page.mouse.down();
+    await page.mouse.move(destination, y, { steps: 6 });
+    assert(await page.evaluate(() => Math.abs(testClip.currentTime - testClip.duration / 2) < 0.2));
+    await page.mouse.up();
+  }
+  await page.waitForFunction(() => testClip.paused && Math.abs(testClip.currentTime - testClip.duration * .75) < 0.2);
   await timeline.waitFor({ state: 'hidden', timeout: 5000 });
   await btn('Tua video').focus();
   await page.keyboard.press('Enter');

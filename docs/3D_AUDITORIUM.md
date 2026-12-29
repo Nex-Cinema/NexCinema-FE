@@ -34,6 +34,23 @@ Chọn **Tắt đèn rạp** để tắt đèn tường và trần, giảm ánh 
 
 Sau khi chuẩn bị danh mục, chạy `npm run trailers:missing` ở backend trước khi build giao diện. Máy mới không cần chép thủ công MP4 nếu có thể truy cập nguồn được phép sử dụng. Lệnh ghép file đã có, nhập các trailer còn thiếu, kiểm tra âm thanh và giữ nguyên URL tùy chỉnh. Máy chủ web cần phục vụ `/trailers/` với hỗ trợ HTTP Range.
 
+Kiểm tra ngay trên tên miền deploy bằng một tệp MP4 đã có:
+
+```sh
+curl --range 0-0 --max-filesize 1 --max-time 5 -sS -D - -o /dev/null "$SITE_URL/trailers/<ten-file>.mp4"
+```
+
+Web phải trả `206 Partial Content` và `Content-Range: bytes 0-0/...`. Nếu trả `200 OK`, trình phát có thể chỉ tua trong đoạn đã tải. Với Nginx, cho `/trailers/` đi tới tệp tĩnh trong thư mục `dist` trước tuyến SPA:
+
+```nginx
+location ^~ /trailers/ {
+    root /srv/nexcinema/NexCinema-FE/dist;
+    try_files $uri =404;
+}
+```
+
+Dùng đường dẫn `dist` trên máy deploy. Nếu có reverse proxy, giữ header `Range` từ trình duyệt và phản hồi `206` từ máy chủ tệp.
+
 Trong repo backend, chạy `npm run trailers -- init`, điền nguồn video được phép dùng vào `storage/trailer-sources.json`, rồi chạy `npm run trailers -- import`. Script dùng FFmpeg và ghi MP4 vào `public/trailers/` của giao diện khi hai repo nằm cạnh nhau. Tệp phim không nằm trong Git. Đưa thư mục này lên máy chủ trước khi build hoặc gắn nó tại `/trailers/` của máy chủ tĩnh. Giữ lại `nex-orbit.mp4` cho bản mẫu.
 
 Khi chuyển máy, chép cả thư mục và chạy `npm run trailers -- sync` ở backend để ghép lại theo mã video. Nếu chưa chép xong, rạp có thể phát đường dẫn YouTube gốc khi tải MP4 thất bại.
