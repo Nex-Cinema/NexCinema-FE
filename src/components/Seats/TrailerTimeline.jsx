@@ -36,7 +36,9 @@ function Scrubber({ media, onSeek, dismiss, onBlur, onScrub, keyboard }) {
     if (!player || !duration) return;
     const time = Math.max(0, Math.min(duration, value));
     const ranges = player.seekable;
-    if (ranges?.length && !Array.from({ length: ranges.length }, (_, index) =>
+    // Native video may report an empty seekable range on a server that ignores
+    // Range. Assigning currentTime there can restart playback at the beginning.
+    if (ranges && !Array.from({ length: ranges.length }, (_, index) =>
       time >= ranges.start(index) - .05 && time <= ranges.end(index) + .05).some(Boolean)) {
       setPosition(player.currentTime);
       setNotice('Đoạn này chưa tải. Bạn thử tua lại sau.');

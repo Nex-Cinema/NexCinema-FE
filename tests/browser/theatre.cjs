@@ -88,6 +88,15 @@ async function exercise(browser, width, touch) {
     await page.mouse.up();
   }
   await page.waitForFunction(() => testClip.paused && Math.abs(testClip.currentTime - testClip.duration * .75) < 0.2);
+  // A non-seekable response must never send the viewer back to the start.
+  await page.evaluate(() => Object.defineProperty(testClip, 'seekable', {
+    configurable: true, value: { length: 0 },
+  }));
+  await timeline.press('5');
+  await page.getByText('Đoạn này chưa tải. Bạn thử tua lại sau.', { exact: true }).waitFor();
+  assert(await page.evaluate(() => Math.abs(testClip.currentTime - testClip.duration * .75) < 0.2));
+  await page.evaluate(() => { delete testClip.seekable; });
+  await timeline.evaluate(element => element.blur());
   await timeline.waitFor({ state: 'hidden', timeout: 5000 });
   await btn('Tua video').focus();
   await page.keyboard.press('Enter');
