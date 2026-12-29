@@ -113,8 +113,8 @@ test('one light pass per video frame, correct aspect and history reset, no linge
   const uniforms = p.panel.material.uniforms;
   assert.deepEqual(uniforms.fit.value.toArray(), [1.125, 1]);
   const frame = p.lights.zones.value;
-  assert.equal(frame.image.width, 4);
-  assert.equal(frame.image.height, 2);
+  assert.equal(frame.image.width, 8);
+  assert.equal(frame.image.height, 4);
   assert.equal(p.renderer.getRenderTarget(), 'old');
   assert.equal(p.lights.film.value, true);
   p.update();

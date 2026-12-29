@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { projectionColumns, projectionRows } from './projectionGrid.js';
 
 // Both the curved panel and the light sampler use the same SDR frame,
 // transfer function and aspect fit. Preserve the full film, including black bars.
@@ -24,12 +25,15 @@ const passFS =
   void main() {
     vec3 sum=vec3(0.);
     vec2 region=floor(gl_FragCoord.xy);
-    // Integrate 64 samples per tile. All values remain linear until display.
-    for(int j=0;j<8;j++)for(int i=0;i<8;i++){
-      vec2 p=(region+(vec2(float(i),float(j))+.5)/8.)/vec2(4.,2.);
-      sum+=frameAt(p);
+    // Sixteen samples per tile keep the total sample count at 512 per frame.
+    for(int j=0;j<4;j++)for(int i=0;i<4;i++){
+      vec2 p=(region+(vec2(float(i),float(j))+.5)/4.)/vec2(${projectionColumns}.,${projectionRows}.);
+      // Give the simulated projector more range in ordinary graded footage.
+      // Keep black frames dark and apply the lift only to the room sampler.
+      vec3 signal=clamp((frameAt(p)-.004)/.996,0.,1.);
+      sum+=pow(signal,vec3(.68));
     }
-    gl_FragColor=vec4(mix(texture2D(previous,st).rgb,sum/64.,blend),1.);
+    gl_FragColor=vec4(mix(texture2D(previous,st).rgb,sum/16.,blend),1.);
   }`;
 const panelVS = `
   varying vec2 st;
@@ -70,7 +74,11 @@ export function videoProjection(mesh, screen, lights, invalidate) {
   // sample from the target being written or read the trailer back onto the CPU.
   const targets = [0, 1].map(
     () =>
-      new THREE.WebGLRenderTarget(4, 2, { depthBuffer: false, stencilBuffer: false, generateMipmaps: false }),
+      new THREE.WebGLRenderTarget(projectionColumns, projectionRows, {
+        depthBuffer: false,
+        stencilBuffer: false,
+        generateMipmaps: false,
+      }),
   );
   let video = null,
     texture = null,
